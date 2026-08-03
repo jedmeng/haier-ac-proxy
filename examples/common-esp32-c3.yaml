@@ -1,0 +1,51 @@
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+
+logger:
+  # 首批 PCB 的 RX2 使用 GPIO19，与 ESP32-C3 原生 USB D+ 冲突，运行时禁用硬件日志。
+  baud_rate: 0
+  level: INFO
+
+wifi:
+  ssid: "replace-me"
+  password: "replace-me-12345678"
+
+ota:
+  - platform: esphome
+    password: "replace-me-ota-password"
+
+api:
+
+uart:
+  # 首批 PCB：TX1 接 GPIO1，RX1 接 GPIO2，经 U3/U2 连接 UART_AC。
+  - id: air_uart
+    tx_pin: GPIO1
+    rx_pin: GPIO2
+    baud_rate: 9600
+    data_bits: 8
+    parity: NONE
+    stop_bits: 1
+    rx_buffer_size: 512
+    rx_full_threshold: 8
+    rx_timeout: 2
+    flush_timeout: 20ms
+
+  # 首批 PCB：TX2 接 GPIO4，RX2 接 GPIO19，连接原厂 WiFi 模块。
+  - id: factory_wifi_uart
+    tx_pin: GPIO4
+    rx_pin: GPIO19
+    baud_rate: 9600
+    data_bits: 8
+    parity: NONE
+    stop_bits: 1
+    rx_buffer_size: 512
+    rx_full_threshold: 8
+    rx_timeout: 2
+    flush_timeout: 20ms

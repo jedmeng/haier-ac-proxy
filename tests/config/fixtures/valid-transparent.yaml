@@ -1,0 +1,10 @@
+packages:
+  common: !include common.yaml
+
+esphome:
+  name: config-valid-transparent
+
+uart_proxy:
+  id: proxy
+  air_uart_id: air_uart
+  wifi_uart_id: factory_wifi_uart

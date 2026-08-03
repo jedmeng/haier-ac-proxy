@@ -1,0 +1,63 @@
+substitutions:
+  device_name: haier-hon-observe
+
+packages:
+  common: !include common-esp32-c3.yaml
+
+esphome:
+  name: ${device_name}
+
+# 仅在离线抓包确认国内机型使用 hOn 后启用 protocol、filters 和 climate。
+uart_proxy:
+  id: haier_proxy
+  air_uart_id: air_uart
+  wifi_uart_id: factory_wifi_uart
+  protocol: hon
+  queue_capacity: 8
+  wifi_reserved_slots: 2
+  filters:
+    - id: observe_known_status
+      priority: 10
+      match:
+        frame_type: 0x01
+        subcommand: 0x4D01
+      action: pass
+  capture:
+    enabled: true
+    session_label: hon-post-analysis-observation
+    upload:
+      url: https://capture.example.invalid/v2/uart-exchanges
+      headers:
+        Authorization: Bearer replace-me
+      verify_ssl: true
+
+climate:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    name: Haier Air Conditioner
+
+sensor:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    queue_depth:
+      name: UART Proxy Queue Depth
+    frame_errors:
+      name: UART Proxy Frame Errors
+    capture_queue_depth:
+      name: UART Proxy Capture Queue Depth
+    capture_dropped_records:
+      name: UART Proxy Capture Dropped Records
+    ha_timeouts:
+      name: UART Proxy HA Timeouts
+
+text_sensor:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    proxy_state:
+      name: UART Proxy State
+    protocol_adapter:
+      name: UART Proxy Protocol
+    climate_readiness:
+      name: UART Proxy Climate Readiness
+    capture_upload_state:
+      name: UART Proxy Capture Upload State

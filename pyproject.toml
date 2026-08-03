@@ -1,0 +1,25 @@
+[project]
+name = "haier-uart-proxy"
+version = "0.1.0"
+description = "ESP32-C3 dual-UART proxy, capture uploader, interceptor, and ESPHome climate integration"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "esphome==2026.7.1",
+]
+
+[dependency-groups]
+dev = [
+  "platformio==6.1.19",
+  "pytest>=8.3,<9",
+  "pyserial>=3.5,<4",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests/config", "tests/hil"]
+markers = [
+  "hil: requires an ESP32-C3 and two USB-UART adapters",
+]

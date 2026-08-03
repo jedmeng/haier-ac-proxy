@@ -1,0 +1,15 @@
+packages:
+  common: !include common.yaml
+
+esphome:
+  name: config-invalid-filter
+
+uart_proxy:
+  id: proxy
+  air_uart_id: air_uart
+  wifi_uart_id: factory_wifi_uart
+  filters:
+    - id: must_be_rejected
+      match:
+        frame_type: 0x01
+      action: drop

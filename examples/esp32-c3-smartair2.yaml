@@ -1,0 +1,38 @@
+substitutions:
+  device_name: haier-smartair2
+
+packages:
+  common: !include common-esp32-c3.yaml
+
+esphome:
+  name: ${device_name}
+
+# 仅在抓包确认设备使用 SmartAir2 后启用。
+uart_proxy:
+  id: haier_proxy
+  air_uart_id: air_uart
+  wifi_uart_id: factory_wifi_uart
+  protocol: smartair2
+  capture:
+    enabled: false
+
+climate:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    name: Haier Air Conditioner
+
+sensor:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    valid_frames:
+      name: UART Proxy Valid Frames
+    frame_errors:
+      name: UART Proxy Frame Errors
+
+text_sensor:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    proxy_state:
+      name: UART Proxy State
+    protocol_adapter:
+      name: UART Proxy Protocol

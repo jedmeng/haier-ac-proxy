@@ -1,0 +1,19 @@
+packages:
+  common: !include common.yaml
+
+esphome:
+  name: config-invalid-mask
+
+uart_proxy:
+  id: proxy
+  air_uart_id: air_uart
+  wifi_uart_id: factory_wifi_uart
+  protocol: hon
+  filters:
+    - id: bad_mask
+      match:
+        payload:
+          offset: 0
+          value: [0x01, 0x02]
+          mask: [0xFF]
+      action: drop

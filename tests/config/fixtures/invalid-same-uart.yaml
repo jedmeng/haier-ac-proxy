@@ -1,0 +1,10 @@
+packages:
+  common: !include common.yaml
+
+esphome:
+  name: config-invalid-uart
+
+uart_proxy:
+  id: proxy
+  air_uart_id: air_uart
+  wifi_uart_id: air_uart
