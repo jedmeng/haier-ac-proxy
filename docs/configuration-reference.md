@@ -4,14 +4,14 @@
 默认值、约束和运行效果。配置入口位于 `components/uart_proxy/__init__.py`，
 Home Assistant 实体入口位于同目录的 `climate.py`、`sensor.py` 和 `text_sensor.py`。
 
-本文中的“必填”是指当前层级存在时该字段是否必须出现。例如 `capture.upload.url` 是
-`upload:` 已配置时的必填字段；如果整个 `capture:` 被省略，则它不需要填写。
+本文中的“必填”是指当前层级存在时该字段是否必须出现。例如 `capture.upload.url` 在
+`upload.enabled: true` 时必填；关闭上传或省略整个 `capture:` 时不需要填写。
 
 ## 1. 值类型和书写约定
 
 | 类型 | YAML 示例 | 说明 |
 |---|---|---|
-| ESPHome ID | `air_uart` | 同一份配置中用于引用另一个组件；不是显示名称 |
+| ESPHome ID | `ac_uart` | 同一份配置中用于引用另一个组件；不是显示名称 |
 | 布尔值 | `true`、`false` | 不建议使用 `yes/no` 等容易产生歧义的写法 |
 | 整数 | `8` | 十进制整数 |
 | 字节 | `0x4D` | `0x00`–`0xFF`，推荐用十六进制表示协议数据 |
@@ -161,7 +161,7 @@ ota:
 
 ```yaml
 uart:
-  - id: air_uart
+  - id: ac_uart
     tx_pin: GPIO1
     rx_pin: GPIO2
     baud_rate: 9600
@@ -188,7 +188,7 @@ uart:
 
 | 配置项 | 必填 | 类型 | 示例值 | 功能与约束 |
 |---|---|---|---|---|
-| `id` | 是 | ESPHome ID | `air_uart` | 供 `uart_proxy` 引用；两组 UART 的 ID 必须不同 |
+| `id` | 是 | ESPHome ID | `ac_uart` | 供 `uart_proxy` 引用；两组 UART 的 ID 必须不同 |
 | `tx_pin` | 是 | GPIO | `GPIO1` | ESP32 向该侧发送数据的引脚 |
 | `rx_pin` | 是 | GPIO | `GPIO2` | ESP32 从该侧接收数据的引脚 |
 | `baud_rate` | 是 | 正整数 | `9600` | UART 波特率；应以实测或抓包结果为准 |
@@ -220,7 +220,7 @@ GPIO2 是启动绑带相关引脚，GPIO19 与原生 USB 冲突；这是首批 P
 ```yaml
 uart_proxy:
   id: haier_proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
   protocol: hon
   queue_capacity: 8
@@ -237,7 +237,7 @@ uart_proxy:
 | 配置项 | 必填 | 类型 | 默认值 | 合法范围/取值 | 功能 |
 |---|---|---|---|---|---|
 | `id` | 否 | ESPHome ID | 自动生成 | 唯一 ID | 代理实例标识；存在多个代理时建议显式填写，供 climate 和诊断实体引用 |
-| `air_uart_id` | 是 | UART ID | 无 | 必须引用带 TX/RX 的 UART | 指定空调主板侧 UART |
+| `ac_uart_id` | 是 | UART ID | 无 | 必须引用带 TX/RX 的 UART | 指定空调主板侧 UART |
 | `wifi_uart_id` | 是 | UART ID | 无 | 必须引用另一组带 TX/RX 的 UART | 指定原厂 WiFi 模块侧 UART |
 | `protocol` | 否 | 枚举字符串 | 未配置 | `hon`、`smartair2` | 静态选择协议适配器；省略时保持未知协议透明模式 |
 | `queue_capacity` | 否 | 整数 | `8` | 2–16 | 协议事务 FIFO 的总容量 |
@@ -248,7 +248,7 @@ uart_proxy:
 | `passthrough_guard_time` | 否 | 时间 | `250ms` | 0–5000ms | 未识别透明事务占用空调链路、等待可能响应的保护窗口 |
 | `diagnostic_update_interval` | 否 | 时间 | `1s` | 250ms–60s | 数值、文本诊断实体以及 climate 状态的刷新周期 |
 | `filters` | 否 | 过滤规则列表 | 空 | 最多 32 条 | 对有效的 WiFi→空调协议帧执行 pass/drop/modify |
-| `capture` | 否 | 抓包对象 | 省略 | 见第 8 节 | 控制固定双向请求/响应记录及 HTTPS 上报 |
+| `capture` | 否 | 抓包对象 | 省略 | 见第 8 节 | 控制固定双向请求/响应记录及 HTTP(S) 上报 |
 
 `protocol` 必须由离线抓包分析结果决定。国内机型不能仅凭品牌或型号猜测为 `hon` 或
 `smartair2`。省略 `protocol` 时：
@@ -368,19 +368,35 @@ uart_proxy:
 ```yaml
 capture:
   enabled: true
+  log: true
   session_label: first-use-protocol-capture
   upload:
+    enabled: true
     url: https://capture.example.invalid/v2/uart-exchanges
 ```
 
 | 配置项 | 必填 | 类型 | 默认值 | 约束与功能 |
 |---|---|---|---|---|
-| `capture.enabled` | 否 | 布尔值 | `false` | 开启或关闭记录和上传；开启时必须配置 `upload` |
+| `capture.enabled` | 否 | 布尔值 | `false` | 开启或关闭抓包；关闭时既不记录日志也不上传 |
+| `capture.log` | 否 | 布尔值 | `false` | 将每条抓包记录以 INFO 级别和十六进制 payload 输出到 ESPHome 日志 |
 | `capture.session_label` | 否 | 字符串 | 空字符串 | 人工标记本次抓包用途；UTF-8 编码后最多 48 bytes |
-| `capture.upload` | 条件必填 | 上传对象 | 无 | `enabled: true` 时必须存在 |
+| `capture.upload` | 否 | 上传对象 | 无 | HTTP(S) 上传配置；对象存在时 `upload.enabled` 默认 `true` |
 
-抓包 payload 单条最多保存 128 bytes，队列固定 32 条。这两个值是固件资源边界，不提供
-YAML 配置。超长传输会拆分为多条记录；队列溢出会增加丢弃计数并在后续记录中标记证据缺口。
+日志和上传是独立输出。四种组合如下：
+
+| 结果 | 配置 |
+|---|---|
+| 不抓包、不打印、不上传 | `capture.enabled: false` |
+| 仅打印日志 | `capture.enabled: true`、`capture.log: true`，省略 `upload` 或设置 `upload.enabled: false` |
+| 仅上传接口 | `capture.enabled: true`、`capture.log: false`、`upload.enabled: true` |
+| 同时打印并上传 | `capture.enabled: true`、`capture.log: true`、`upload.enabled: true` |
+
+每条日志包含 `seq`、`exchange`、`transaction`、`initiator`、`role`、`direction`、`origin`、
+`size` 和无空格十六进制 `data`。日志级别为 INFO；如果全局 `logger.level` 高于 INFO，则不会
+显示抓包日志。
+
+抓包 payload 单条最多保存 128 bytes。仅启用日志时不会占用上传队列。启用上传后队列固定
+32 条；超长传输会拆分为多条记录，队列溢出会增加丢弃计数并在后续记录中标记证据缺口。
 
 设置 `capture.enabled: false` 或删除整个 `capture:` 都会关闭抓包。关闭抓包不会改变 UART
 中继、协议解析、过滤器或 HA 控制行为。
@@ -389,6 +405,7 @@ YAML 配置。超长传输会拆分为多条记录；队列溢出会增加丢弃
 
 ```yaml
 upload:
+  enabled: true
   url: https://capture.example.invalid/v2/uart-exchanges
   headers:
     Authorization: !secret capture_authorization
@@ -403,9 +420,10 @@ upload:
 
 | 配置项 | 必填 | 类型 | 默认值 | 合法范围/约束 | 功能 |
 |---|---|---|---|---|---|
-| `url` | 是 | 静态字符串 | 无 | 绝对 `https://` URL，最多 256 UTF-8 bytes | 固件编译时确定的 POST 接口地址 |
+| `enabled` | 否 | 布尔值 | `true` | — | 开启或关闭 HTTP(S) 上传；关闭时不启动网络 worker |
+| `url` | 条件必填 | 静态字符串 | 无 | 上传开启时必填；绝对 `http://` 或 `https://` URL，最多 256 UTF-8 bytes | 固件编译时确定的 POST 接口地址 |
 | `headers` | 否 | 字符串映射 | `{}` | 最多 8 项 | 附加认证或租户等 HTTP header |
-| `verify_ssl` | 否 | 布尔值 | `true` | — | 是否验证服务器 TLS 证书；关闭会产生安全警告 |
+| `verify_ssl` | 否 | 布尔值 | `true` | — | HTTPS 时是否验证服务器 TLS 证书；HTTP 时忽略 |
 | `connect_timeout` | 否 | 时间 | `3s` | 1–15s | 建立网络/TLS 连接的超时 |
 | `request_timeout` | 否 | 时间 | `5s` | 1–30s | 整个 HTTP 请求的超时 |
 | `batch_records` | 否 | 整数 | `8` | 1–8 | 每个 HTTP 请求最多携带的抓包记录数 |
@@ -422,8 +440,12 @@ Header 名称去除首尾空白并按大小写不敏感检查，名称不能为�
 
 接口固定接收 JSON，schema 版本为 2。2xx 表示成功；网络错误以及 408、425、429、5xx
 会重试；其他 4xx 和 3xx 会暂停上传。服务端响应 body 不会被解析，也不能反向控制设备。
+使用 HTTP 时抓包内容和认证 header 均为明文，配置校验会给出安全警告；跨越不可信网络时
+应使用 HTTPS 并保持 `verify_ssl: true`。
 
-`url`、header、协议和过滤规则都是编译期静态配置，固件不会运行时下载新配置。
+当 `upload.enabled: true` 时，缺少 `url`、URL 非 HTTP(S) 绝对地址、超时越界、
+`retry_max < retry_initial`、header 非法等配置都会在编译前被拒绝。`url`、header、协议
+和过滤规则都是编译期静态配置，固件不会运行时下载新配置。
 
 ## 9. Home Assistant `climate`
 
@@ -478,8 +500,8 @@ sensor:
 | `queue_high_water_mark` | 启动以来事务 FIFO 的最高占用量 |
 | `wifi_rx_bytes` | 从原 WiFi 模块 UART 接收的累计字节数 |
 | `wifi_tx_bytes` | 实际发送给原 WiFi 模块的累计字节数 |
-| `air_rx_bytes` | 从空调 UART 接收的累计字节数 |
-| `air_tx_bytes` | 实际发送给空调的累计字节数 |
+| `ac_rx_bytes` | 从空调 UART 接收的累计字节数 |
+| `ac_tx_bytes` | 实际发送给空调的累计字节数 |
 | `valid_frames` | 协议适配器成功识别的累计有效帧数 |
 | `frame_errors` | 帧头、长度、转义、校验和或 CRC 等累计解析错误数 |
 | `fifo_overflows` | WiFi 协议事务与透明事务队列溢出的累计次数 |
@@ -493,8 +515,8 @@ sensor:
 | `capture_bytes` | 成功进入抓包记录的累计 payload 字节数 |
 | `capture_queue_depth` | 当前尚未完成上传的抓包记录数 |
 | `capture_dropped_records` | 抓包队列满等原因造成的累计丢弃记录数 |
-| `capture_batches_succeeded` | HTTPS 成功上传的累计批次数 |
-| `capture_upload_retries` | HTTPS 上传进入重试的累计次数 |
+| `capture_batches_succeeded` | HTTP(S) 成功上传的累计批次数 |
+| `capture_upload_retries` | HTTP(S) 上传进入重试的累计次数 |
 
 所有诊断项按 `uart_proxy.diagnostic_update_interval` 刷新，均属于 Home Assistant diagnostic
 实体，不适合作为高精度逐字节时间测量工具。累计计数在设备重启后重新开始。
@@ -534,12 +556,14 @@ text_sensor:
 ```yaml
 uart_proxy:
   id: haier_proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
   capture:
     enabled: true
+    log: true
     session_label: first-use
     upload:
+      enabled: true
       url: !secret capture_url
       headers:
         Authorization: !secret capture_authorization
@@ -552,7 +576,7 @@ uart_proxy:
 ```yaml
 uart_proxy:
   id: haier_proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
   protocol: hon
   filters:
@@ -578,7 +602,7 @@ climate:
 ```yaml
 uart_proxy:
   id: haier_proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
   protocol: hon
   capture:
@@ -597,8 +621,8 @@ uart_proxy:
 | 四个业务角色复用同一个 GPIO | 配置被拒绝；每个 TX/RX 使用独立 GPIO |
 | 首批 PCB 没有设置 `logger.baud_rate: 0` | GPIO19/USB 或业务串口发生冲突 |
 | 未配置 `protocol` 却添加 `filters` 或 `climate` | 配置被拒绝；先完成协议抓包分析 |
-| `capture.enabled: true` 但没有 `upload` | 配置被拒绝；添加 HTTPS 接口或关闭抓包 |
-| 上报 URL 使用 HTTP | 配置被拒绝；必须使用绝对 `https://` URL |
+| `capture.upload.enabled: true` 但没有 `url` | 配置被拒绝；填写 HTTP(S) 接口或关闭上传 |
+| 上报 URL 不是 HTTP(S) | 配置被拒绝；必须使用绝对 `http://` 或 `https://` URL |
 | `retry_max < retry_initial` | 配置被拒绝；增大最大退避时间 |
 | `wifi_reserved_slots >= queue_capacity` | 配置被拒绝；减少预留槽或增大总容量 |
 | `frame_timeout <= inter_byte_timeout` | 配置被拒绝；总帧超时必须更长 |
@@ -620,8 +644,8 @@ UV_CACHE_DIR=.uv-cache uv run python scripts/validate.py --compile
 只检查或编译某个 ESPHome 配置，也可以使用：
 
 ```bash
-uv run esphome config examples/esp32-c3-capture-only.yaml
-uv run esphome compile examples/esp32-c3-capture-only.yaml
+uv run esphome config configs/esp32-c3-capture-only.yaml
+uv run esphome compile configs/esp32-c3-capture-only.yaml
 ```
 
 完整抓包 JSON 字段见

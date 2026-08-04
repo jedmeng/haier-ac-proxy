@@ -9,7 +9,7 @@
 
 | Field | Type | Validation |
 |---|---|---|
-| `role` | `AIR` / `WIFI_MODULE` | 每个角色恰好一个 |
+| `role` | `AC` / `WIFI_MODULE` | 每个角色恰好一个 |
 | `uart_id` | ESPHome UART reference | 两端不能引用同一实例 |
 | `tx_pin` / `rx_pin` | GPIO reference | 必须存在、彼此及两端不重复 |
 | `baud_rate` | positive integer | 两端默认相同；不相同时发出明确警告 |
@@ -22,7 +22,7 @@
 Relationships:
 
 - `UartProxy` 恰好拥有两个 `UartEndpoint` 引用。
-- `AIR` 端点的输入供响应分类器和 WiFi 转发器使用。
+- `AC` 端点的输入供响应分类器和 WiFi 转发器使用。
 - `WIFI_MODULE` 端点的输入供帧组装器使用。
 
 ## 2. `WireBuffer`
@@ -286,7 +286,7 @@ STOPPED → CAPTURING → STOPPED
 | `sequence` | `uint64_t` | session 内严格递增 |
 | `initiator` | WIFI_MODULE/AIR_CONDITIONER | 空闲后第一笔传输决定 |
 | `role` | REQUEST/RESPONSE | 相对 initiator 的方向角色 |
-| `direction` | WIFI_TO_AIR / AIR_TO_WIFI | 由 initiator + role 唯一确定 |
+| `direction` | WIFI_TO_AC / AC_TO_WIFI | 由 initiator + role 唯一确定 |
 | `monotonic_us` | `uint64_t` | 本次实际写出前的单调时间 |
 | `duration_us` | `uint32_t` | 本次 read/write 分块观察耗时 |
 | `data` | fixed bytes[128] | `size` 个原始 wire bytes |
@@ -330,7 +330,7 @@ Rules:
 
 ## 14. `UploadBatch`
 
-通过 HTTPS JSON POST 提交的稳定 envelope。
+通过 HTTP(S) JSON POST 提交的稳定 envelope。
 
 | Field | Type | Validation |
 |---|---|---|
@@ -355,24 +355,24 @@ HTTP result:
 
 ## 15. `HttpCaptureUploader`
 
-设备端 HTTPS 上报器，与 UART/协议核心隔离。
+设备端 HTTP(S) 上报器，与 UART/协议核心隔离。
 
 | Operation | Contract |
 |---|---|
-| `configure()` | 校验 HTTPS URL、headers/secrets、TLS、超时、批大小和退避 |
+| `configure()` | 校验 HTTP(S) URL、headers/secrets、TLS、超时、批大小和退避 |
 | `ready()` | 非阻塞返回当前能否接受 batch |
-| `submit(batch)` | 在低优先级 worker 启动 HTTPS POST，不持有可变 UART buffer |
+| `submit(batch)` | 在低优先级 worker 启动 HTTP(S) POST，不持有可变 UART buffer |
 | `poll()` | 返回 PENDING/SUCCEEDED/RETRYABLE/PERMANENT_FAILURE |
 | `cancel()` | 停止网络事务，不改变抓包会话 |
 | `diagnostics()` | 只暴露状态和计数，不回显 secret |
 
 配置字段：
 
-- `url`：必须是 `https://`。
+- `url`：必须是绝对 `http://` 或 `https://` URL。
 - `headers`：固定 header map；值可引用 ESPHome secret。
-- `verify_ssl`：默认 true；false 必须产生高可见度警告。
+- `verify_ssl`：默认 true，仅用于 HTTPS；false 必须产生高可见度警告。
 - `connect_timeout` / `request_timeout`：分别有上限。
 - `retry_initial` / `retry_max` / `max_attempts`：有界退避。
 - `batch_records`：1–8。
 
-项目不定义或实现 URL 对端；自动化测试可启动临时 HTTPS 测试端点验证请求。
+项目不定义或实现 URL 对端；自动化测试可启动临时 HTTP(S) 测试端点验证请求。

@@ -31,7 +31,7 @@ class CaptureExchangeTracker {
       start_(initiator_for_direction_(direction));
 
     const Direction request_direction =
-        initiator_ == CaptureInitiator::WIFI_MODULE ? Direction::WIFI_TO_AIR : Direction::AIR_TO_WIFI;
+        initiator_ == CaptureInitiator::WIFI_MODULE ? Direction::WIFI_TO_AC : Direction::AC_TO_WIFI;
     if (direction == request_direction && response_seen_)
       start_(initiator_);
 
@@ -53,7 +53,7 @@ class CaptureExchangeTracker {
 
  private:
   static CaptureInitiator initiator_for_direction_(Direction direction) {
-    return direction == Direction::WIFI_TO_AIR ? CaptureInitiator::WIFI_MODULE
+    return direction == Direction::WIFI_TO_AC ? CaptureInitiator::WIFI_MODULE
                                                 : CaptureInitiator::AIR_CONDITIONER;
   }
 

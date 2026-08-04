@@ -7,8 +7,8 @@ namespace esphome::uart_proxy {
 struct Diagnostics {
   uint64_t wifi_rx_bytes{0};
   uint64_t wifi_tx_bytes{0};
-  uint64_t air_rx_bytes{0};
-  uint64_t air_tx_bytes{0};
+  uint64_t ac_rx_bytes{0};
+  uint64_t ac_tx_bytes{0};
   uint64_t valid_frames{0};
   uint64_t frame_errors{0};
   uint64_t frame_timeouts{0};

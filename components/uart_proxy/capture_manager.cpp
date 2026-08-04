@@ -1,8 +1,17 @@
 #include "capture_manager.h"
 
+#include <cstdio>
 #include <cstring>
 
+#ifndef UNIT_TEST
+#include "esphome/core/log.h"
+#endif
+
 namespace esphome::uart_proxy {
+
+#ifndef UNIT_TEST
+static const char *const TAG = "uart_proxy.capture";
+#endif
 
 void CaptureManager::set_session_label(const std::string &label) {
   // 设备端使用固定 49 字节数组，最长保存 48 字节并始终保留末尾 NUL。
@@ -55,13 +64,30 @@ void CaptureManager::record(CaptureInitiator initiator, CaptureRole role, Captur
     record.flags = data.size > CAPTURE_RECORD_PAYLOAD ? CAPTURE_FLAG_SPLIT : CAPTURE_FLAG_NONE;
     record.size = static_cast<uint8_t>(take);
     std::memcpy(record.data.data(), data.data + offset, take);
-    const bool no_drop = ring_.push(record);
+    if (log_enabled_) {
+#ifndef UNIT_TEST
+      // 无空格十六进制保证 128-byte payload 加元数据仍能放进常见 logger 缓冲。
+      char hex[CAPTURE_RECORD_PAYLOAD * 2 + 1];
+      for (size_t i = 0; i < take; i++)
+        std::snprintf(hex + i * 2, sizeof(hex) - i * 2, "%02X", record.data[i]);
+      ESP_LOGI(TAG,
+               "seq=%llu exchange=%u transaction=%u initiator=%s role=%s direction=%s "
+               "origin=%s size=%u data=%s",
+               static_cast<unsigned long long>(record.sequence),
+               static_cast<unsigned int>(record.exchange_sequence),
+               static_cast<unsigned int>(record.transaction_sequence),
+               capture_initiator_name(record.initiator), capture_role_name(record.role),
+               capture_direction_name(record.initiator, record.role),
+               capture_origin_name(record.origin), static_cast<unsigned int>(record.size), hex);
+#endif
+    }
+    const bool no_drop = !upload_enabled_ || ring_.push(record);
     if (diagnostics_ != nullptr) {
       diagnostics_->captured_records++;
       diagnostics_->captured_bytes += take;
-      if (!no_drop)
+      if (upload_enabled_ && !no_drop)
         diagnostics_->capture_dropped_records++;
-      if (ring_.high_water_mark() > diagnostics_->capture_queue_high_water)
+      if (upload_enabled_ && ring_.high_water_mark() > diagnostics_->capture_queue_high_water)
         diagnostics_->capture_queue_high_water = static_cast<uint16_t>(ring_.high_water_mark());
     }
     offset += take;
@@ -80,6 +106,8 @@ uint32_t CaptureManager::retry_delay_ms_(uint8_t attempt) const {
 }
 
 void CaptureManager::loop(CaptureUploader &uploader, uint32_t now_ms) {
+  if (!upload_enabled_)
+    return;
   // poll/take_result 都是非阻塞调用，真正的网络等待发生在 uploader worker。
   uploader.poll();
   if (request_in_flight_) {

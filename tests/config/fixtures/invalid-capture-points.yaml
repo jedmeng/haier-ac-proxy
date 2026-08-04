@@ -6,8 +6,8 @@ esphome:
 
 uart_proxy:
   id: proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
   capture:
     enabled: false
-    points: [wifi_rx, air_rx]
+    points: [wifi_rx, ac_rx]

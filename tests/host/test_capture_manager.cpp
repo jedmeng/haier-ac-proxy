@@ -55,6 +55,7 @@ void test_capture_manager_retries_identical_batch_then_releases_it() {
   CaptureManager manager;
   FakeUploader uploader;
   manager.set_diagnostics(&diagnostics);
+  manager.set_upload_enabled(true);
   manager.configure_retry(3, 10, 100);
   manager.start(1, 2, 3);
 
@@ -86,6 +87,7 @@ void test_capture_manager_pauses_on_permanent_failure_without_blocking_capture()
   CaptureManager manager;
   FakeUploader uploader;
   manager.set_diagnostics(&diagnostics);
+  manager.set_upload_enabled(true);
   manager.start(7, 8, 9);
 
   const std::array<uint8_t, 1> byte{0xFF};
@@ -106,6 +108,7 @@ void test_capture_manager_always_records_and_splits_large_transmission() {
   Diagnostics diagnostics;
   CaptureManager manager;
   manager.set_diagnostics(&diagnostics);
+  manager.set_upload_enabled(true);
   manager.start(1, 1, 1);
 
   std::array<uint8_t, CAPTURE_RECORD_PAYLOAD + 1> bytes{};
@@ -119,6 +122,7 @@ void test_capture_manager_always_records_and_splits_large_transmission() {
 void test_capture_manager_honors_configured_batch_size() {
   CaptureManager manager;
   FakeUploader uploader;
+  manager.set_upload_enabled(true);
   manager.set_batch_records(2);
   manager.start(1, 2, 3);
   const std::array<uint8_t, 1> byte{0x42};
@@ -133,6 +137,24 @@ void test_capture_manager_honors_configured_batch_size() {
   TEST_ASSERT_EQUAL_UINT32(1, manager.queue_size());
 }
 
+void test_log_only_capture_does_not_fill_upload_queue() {
+  Diagnostics diagnostics;
+  CaptureManager manager;
+  manager.set_diagnostics(&diagnostics);
+  manager.set_log_enabled(true);
+  manager.set_upload_enabled(false);
+  manager.start(1, 2, 3);
+
+  const std::array<uint8_t, 2> bytes{0xA5, 0x5A};
+  manager.record(CaptureInitiator::WIFI_MODULE, CaptureRole::REQUEST, CaptureOrigin::RELAY,
+                 {bytes.data(), bytes.size()}, 1, 0, 1);
+
+  TEST_ASSERT_EQUAL_UINT32(0, manager.queue_size());
+  TEST_ASSERT_EQUAL_UINT64(1, diagnostics.captured_records);
+  TEST_ASSERT_EQUAL_UINT64(2, diagnostics.captured_bytes);
+  TEST_ASSERT_EQUAL_UINT64(0, diagnostics.capture_dropped_records);
+}
+
 }  // namespace
 
 void run_capture_manager_tests() {
@@ -140,4 +162,5 @@ void run_capture_manager_tests() {
   RUN_TEST(test_capture_manager_pauses_on_permanent_failure_without_blocking_capture);
   RUN_TEST(test_capture_manager_always_records_and_splits_large_transmission);
   RUN_TEST(test_capture_manager_honors_configured_batch_size);
+  RUN_TEST(test_log_only_capture_does_not_fill_upload_queue);
 }

@@ -45,15 +45,15 @@ flowchart LR
 stateDiagram-v2
     [*] --> Idle
     Idle --> WifiRequest: 第一笔 WiFi→空调
-    Idle --> AirRequest: 第一笔 空调→WiFi
+    Idle --> ACRequest: 第一笔 空调→WiFi
     WifiRequest --> WifiResponse: 空调→WiFi
     WifiResponse --> WifiRequest: WiFi→空调 / 新 exchange
-    AirRequest --> AirResponse: WiFi→空调
-    AirResponse --> AirRequest: 空调→WiFi / 新 exchange
+    ACRequest --> ACResponse: WiFi→空调
+    ACResponse --> ACRequest: 空调→WiFi / 新 exchange
     WifiRequest --> Idle: 静默超过 250 ms
     WifiResponse --> Idle: 静默超过 250 ms
-    AirRequest --> Idle: 静默超过 250 ms
-    AirResponse --> Idle: 静默超过 250 ms
+    ACRequest --> Idle: 静默超过 250 ms
+    ACResponse --> Idle: 静默超过 250 ms
 ```
 
 该模型不声称理解协议。在“上一响应刚结束，另一侧无空闲间隔立即主动发请求”的情况下，
@@ -71,12 +71,12 @@ sequenceDiagram
     participant A as 空调主板
 
     W->>P: 任意 UART 字节块
-    P->>E: classify(WIFI_TO_AIR)
+    P->>E: classify(WIFI_TO_AC)
     E-->>P: wifi_module / request / exchange 1
     P-->>C: 复制实际转发数据
     P->>A: 原样写出
     A->>P: 任意 UART 字节块
-    P->>E: classify(AIR_TO_WIFI)
+    P->>E: classify(AC_TO_WIFI)
     E-->>P: wifi_module / response / exchange 1
     P-->>C: 复制实际转发数据
     P->>W: 原样写出
@@ -102,7 +102,7 @@ flowchart TD
     Raw --> Queue
     Queue --> Dispatch["空闲时派发"]
     Dispatch --> Capture["记录实际请求"]
-    Capture --> Air["写入空调 UART"]
+    Capture --> AC["写入空调 UART"]
 ```
 
 无效帧不会被代理修复，而是作为原始事务保守透传。拦截器修改后的最终 wire bytes 才进入
@@ -153,9 +153,9 @@ sequenceDiagram
             Q-->>P: ACCEPTED
             P->>A: 空闲时发送
             A-->>P: 响应
-            P->>D: classify_air_frame()
+            P->>D: classify_ac_frame()
             D-->>P: MATCH_ACTIVE_HA_RESPONSE
-            P->>D: observe_air_frame()
+            P->>D: observe_ac_frame()
             D-->>E: 更新后的 ClimateStateSnapshot
             E-->>H: publish_state()
         end

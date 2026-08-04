@@ -8,7 +8,7 @@ classDiagram
         <<ESPHome>>
     }
     class UartProxy {
-        -UARTDevice air_uart_
+        -UARTDevice ac_uart_
         -UARTDevice wifi_uart_
         -ProtocolAdapter* adapter_
         -Transaction active_
@@ -17,7 +17,7 @@ classDiagram
         +loop()
         +submit_climate_command()
         -process_wifi_input_()
-        -process_air_input_()
+        -process_ac_input_()
         -dispatch_next_()
     }
     class TransactionQueue {
@@ -42,9 +42,9 @@ classDiagram
         +key_name()*
         +decode_wire()
         +classify_request()
-        +classify_air_frame()
+        +classify_ac_frame()
         +observe_wifi_frame()*
-        +observe_air_frame()*
+        +observe_ac_frame()*
         +build_climate_transaction()*
         +climate_state()*
     }

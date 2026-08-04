@@ -9,8 +9,8 @@ class Smartair2Adapter final : public ProtocolAdapter {
   AdapterKey key() const override { return AdapterKey::SMARTAIR2; }
   const char *key_name() const override { return "smartair2"; }
   void observe_wifi_frame(const ParsedFrame &frame) override;
-  void observe_air_frame(const ParsedFrame &frame) override;
-  ResponseDisposition classify_air_frame(const ParsedFrame &air_frame,
+  void observe_ac_frame(const ParsedFrame &frame) override;
+  ResponseDisposition classify_ac_frame(const ParsedFrame &ac_frame,
                                           const ActiveTransactionView *active) const override;
   CommandResult build_climate_transaction(const ClimateCommand &command, WireBuffer &out,
                                            uint16_t &request_key) const override;

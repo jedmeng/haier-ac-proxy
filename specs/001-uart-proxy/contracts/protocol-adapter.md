@@ -28,12 +28,12 @@ class ProtocolAdapter {
   virtual RequestTraits classify_request(
       const ParsedFrame &request) const = 0;
 
-  virtual ResponseDisposition classify_air_frame(
-      const ParsedFrame &air_frame,
+  virtual ResponseDisposition classify_ac_frame(
+      const ParsedFrame &ac_frame,
       const ActiveTransaction *active) const = 0;
 
   virtual void observe_wifi_frame(const ParsedFrame &frame) = 0;
-  virtual void observe_air_frame(const ParsedFrame &frame) = 0;
+  virtual void observe_ac_frame(const ParsedFrame &frame) = 0;
 
   virtual CommandResult build_climate_transaction(
       const ClimateCommand &command,

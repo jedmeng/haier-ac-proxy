@@ -1,0 +1,10 @@
+packages:
+  common: !include common.yaml
+
+esphome:
+  name: invalid-legacy-ac-uart
+
+uart_proxy:
+  id: proxy
+  ac_uart_id: ac_uart
+  wifi_uart_id: factory_wifi_uart

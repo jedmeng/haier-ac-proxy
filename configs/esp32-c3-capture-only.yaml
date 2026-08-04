@@ -1,0 +1,42 @@
+substitutions:
+  device_name: haier-ac-proxy
+
+packages:
+  common: !include common-esp32-c3.yaml
+
+esphome:
+  name: ${device_name}
+
+uart_proxy:
+  id: haier_proxy
+  ac_uart_id: ac_uart
+  wifi_uart_id: factory_wifi_uart
+  capture:
+    enabled: true
+    log: true
+    session_label: haier-uart-capture
+    upload:
+      enabled: false
+      url: !secret capture_url
+      headers:
+        Authorization: !secret capture_authorization
+      verify_ssl: false
+      connect_timeout: 3s
+      request_timeout: 5s
+      retry_initial: 1s
+      retry_max: 60s
+      max_attempts: 5
+
+web_server:
+  port: 80
+  version: 3
+  local: true
+  log: true
+  auth:
+    username: !secret web_server_username
+    password: !secret web_server_password
+    type: digest
+
+api:
+  encryption:
+    key: !secret api_encryption

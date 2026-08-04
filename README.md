@@ -110,11 +110,11 @@ uv run esphome version
 设备协议已确认时，直接从对应的正常运行配置开始。以 hOn 为例：
 
 ```bash
-cp examples/esp32-c3-hon-normal.yaml examples/local-device.yaml
+cp configs/esp32-c3-hon-normal.yaml configs/local-device.yaml
 ```
 
-SmartAir2 设备改用 `examples/esp32-c3-smartair2.yaml`。如果协议未知，请先使用
-`examples/esp32-c3-capture-only.yaml` 保持透明中继；数据采集只是辅助协议判断的可选手段。
+SmartAir2 设备改用 `configs/esp32-c3-smartair2.yaml`。如果协议未知，请先使用
+`configs/esp32-c3-capture-only.yaml` 保持透明中继；数据采集只是辅助协议判断的可选手段。
 
 编辑本地配置前至少完成以下事项：
 
@@ -136,14 +136,14 @@ ota:
     password: !secret ota_password
 ```
 
-根目录和 `examples/` 下的 `secrets.yaml` 均已被 Git 忽略。
+根目录和 `configs/` 下的 `secrets.yaml` 均已被 Git 忽略。
 
 ### 3. 校验、编译与刷机
 
 ```bash
-uv run esphome config examples/local-device.yaml
-uv run esphome compile examples/local-device.yaml
-uv run esphome run examples/local-device.yaml
+uv run esphome config configs/local-device.yaml
+uv run esphome compile configs/local-device.yaml
+uv run esphome run configs/local-device.yaml
 ```
 
 连接真实空调前，先在断电状态复核接线，并测量 UART 逻辑电平。完整的分阶段验收流程见
@@ -177,17 +177,17 @@ external_components:
 
 | 场景 | 示例 |
 |---|---|
-| hOn：Home Assistant 控制 | [`examples/esp32-c3-hon-normal.yaml`](examples/esp32-c3-hon-normal.yaml) |
-| SmartAir2：Home Assistant 控制 | [`examples/esp32-c3-smartair2.yaml`](examples/esp32-c3-smartair2.yaml) |
-| hOn：控制验证与高级诊断 | [`examples/esp32-c3-hon-with-capture.yaml`](examples/esp32-c3-hon-with-capture.yaml) |
-| 未知协议：透明中继与协议分析 | [`examples/esp32-c3-capture-only.yaml`](examples/esp32-c3-capture-only.yaml) |
+| hOn：Home Assistant 控制 | [`configs/esp32-c3-hon-normal.yaml`](configs/esp32-c3-hon-normal.yaml) |
+| SmartAir2：Home Assistant 控制 | [`configs/esp32-c3-smartair2.yaml`](configs/esp32-c3-smartair2.yaml) |
+| hOn：控制验证与高级诊断 | [`configs/esp32-c3-hon-with-capture.yaml`](configs/esp32-c3-hon-with-capture.yaml) |
+| 未知协议：透明中继与协议分析 | [`configs/esp32-c3-capture-only.yaml`](configs/esp32-c3-capture-only.yaml) |
 
 协议确认后的最小结构如下：
 
 ```yaml
 uart_proxy:
   id: haier_proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
   protocol: hon
   capture:
@@ -208,7 +208,8 @@ climate:
 启用后，UART 数据可能包含设备标识、网络配置或使用习惯等敏感字段。
 
 - 将 WiFi 密码、OTA 密码及可选上传凭据保存到 `secrets.yaml`；
-- 如需采集，只使用受信任的 HTTPS 接收端并保持证书验证开启；
+- `capture.log: true` 会把原始 UART payload 以十六进制写入 INFO 日志；Web 日志同样可见；
+- 跨越不可信网络采集时，使用受信任的 HTTPS 接收端并保持证书验证开启；HTTP 仅适合受控网络；
 - 不要在公开 Issue、Discussion 或日志中粘贴未经脱敏的 UART 数据；
 - 分享样本前删除设备序列号、MAC、SSID、Token、内网地址和可识别个人使用习惯的数据；
 - 一旦凭据被提交或公开，应立即撤销或轮换；仅从最新文件删除并不能清除 Git 历史；
@@ -242,7 +243,7 @@ uv run pytest tests/config -q
 
 ```bash
 HIL_WIFI_PORT=/dev/tty.usbserial-wifi \
-HIL_AIR_PORT=/dev/tty.usbserial-air \
+HIL_AC_PORT=/dev/tty.usbserial-air \
 uv run python scripts/validate.py --hil
 ```
 

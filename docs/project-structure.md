@@ -7,7 +7,7 @@
 ├── components/
 │   └── uart_proxy/              # ESPHome 外部组件及设备端 C++ 实现
 ├── docs/                        # 面向开发、部署和维护的中文技术文档
-├── examples/                    # 可直接校验或编译的 ESP32-C3 配置
+├── configs/                     # 可直接校验或编译的 ESP32-C3 配置
 ├── scripts/
 │   └── validate.py              # 统一验证入口
 ├── specs/
@@ -49,25 +49,26 @@ components/uart_proxy/
 ├── capture_ring.h               # 固定 32 槽抓包环
 ├── capture_manager.h/.cpp       # 抓包切片、批次和重试状态机
 ├── capture_uploader.h/.cpp      # JSON/Base64/SHA-256 与 HTTP 结果分类
-├── http_capture_uploader.h/.cpp # 低优先级 FreeRTOS HTTPS worker
+├── http_capture_uploader.h/.cpp # 低优先级 FreeRTOS HTTP(S) worker
 │
 ├── uart_proxy_climate.h/.cpp    # 统一 climate 状态与 ESPHome 实体桥接
 ├── uart_proxy_sensor.h/.cpp     # 数值诊断发布
 └── uart_proxy_text_sensor.h/.cpp# 文本诊断发布
 ```
 
-## 示例配置
+## 设备配置
 
 | 文件 | 用途 |
 |---|---|
 | `common-esp32-c3.yaml` | 当前 PCB 的公共引脚、WiFi、OTA、日志和 UART 参数 |
 | `esp32-c3-capture-only.yaml` | 首次使用：无协议、无 HA、透明中继并抓包上报 |
+| `esp32-c3-capture-diagnostics.yaml` | 透明抓包、Web 日志和完整诊断实体 |
 | `esp32-c3-hon-with-capture.yaml` | 确认 hOn 后：协议、HA、拦截器和抓包并行观察 |
 | `esp32-c3-hon-normal.yaml` | hOn 稳定运行：关闭抓包 |
 | `esp32-c3-smartair2.yaml` | 确认 SmartAir2 后的 HA 配置 |
 
-后三个配置通过 ESPHome `packages` 引用公共配置。`capture-only` 是独立配置，便于首次刷入，
-因此涉及 PCB 引脚或 OTA 的修改必须同时更新它和公共配置。
+所有可运行配置都只通过 ESPHome `packages` 引用 `common-esp32-c3.yaml`，不会互相引用。
+WiFi、OTA 和上传凭据通过同目录 `secrets.yaml` 注入。
 
 ## 测试结构
 
@@ -98,7 +99,7 @@ tests/
 
 ```mermaid
 flowchart LR
-    YAML["examples/*.yaml"] --> Schema["__init__.py / climate.py / sensor.py"]
+    YAML["configs/*.yaml"] --> Schema["__init__.py / climate.py / sensor.py"]
     Schema --> Generated["ESPHome 生成的 C++"]
     Runtime["components/uart_proxy/*.cpp"] --> Firmware["ESP32-C3 固件"]
     Generated --> Firmware

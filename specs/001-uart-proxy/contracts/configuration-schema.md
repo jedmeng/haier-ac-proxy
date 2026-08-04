@@ -16,7 +16,7 @@ logger:
   level: INFO
 
 uart:
-  - id: air_uart
+  - id: ac_uart
     tx_pin: GPIO1
     rx_pin: GPIO2
     baud_rate: 9600
@@ -42,7 +42,7 @@ uart:
 
 uart_proxy:
   id: haier_proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
   queue_capacity: 8
   wifi_reserved_slots: 2
@@ -53,8 +53,10 @@ uart_proxy:
   diagnostic_update_interval: 1s
   capture:
     enabled: true
+    log: false
     session_label: first-use-protocol-capture
     upload:
+      enabled: true
       url: https://capture.example.invalid/v2/uart-exchanges
       headers:
         Authorization: !secret capture_authorization
@@ -96,8 +98,8 @@ text_sensor:
 | Key | Required | Type/default | Validation |
 |---|---|---|---|
 | `id` | yes | ESPHome ID | unique |
-| `air_uart_id` | yes | UART ID | 必须不同于 WiFi UART |
-| `wifi_uart_id` | yes | UART ID | 必须不同于 air UART |
+| `ac_uart_id` | yes | UART ID | 必须不同于 WiFi UART |
+| `wifi_uart_id` | yes | UART ID | 必须不同于 AC UART |
 | `protocol` | no | omitted | 内建 YAML key 为 `hon` / `smartair2`；省略时纯透明中继 |
 | `queue_capacity` | no | 8 | 2–16 |
 | `wifi_reserved_slots` | no | 2 | 1 to queue capacity |
@@ -114,19 +116,22 @@ text_sensor:
 | Key | Required | Type/default | Validation |
 |---|---|---|---|
 | `enabled` | no | false | 与 protocol/filters/climate 独立 |
+| `log` | no | false | 以 INFO 日志输出元数据和十六进制 payload |
 | `session_label` | no | empty | UTF-8，最多 48 bytes |
-| `upload` | conditional | absent | enabled 为 true 时必填；见下表 |
+| `upload` | no | absent | 独立的 HTTP(S) 输出；见下表 |
 
 抓包内容没有选择项：固件固定记录实际跨过代理的请求/响应，并标明发起方、角色和交换序号。
-单记录 128 bytes、抓包环 32 槽属于固件资源上限，不作为 YAML 预留配置暴露。
+日志与上传可以独立开关。单记录 128 bytes、上传抓包环 32 槽属于固件资源上限，不作为
+YAML 预留配置暴露；仅日志模式不写入上传环。
 
-## `capture.upload` HTTPS schema
+## `capture.upload` HTTP(S) schema
 
 | Key | Required | Type/default | Validation |
 |---|---|---|---|
-| `url` | yes | static string | 必须为 `https://`，最大 256 bytes |
+| `enabled` | no | true | false 时不启动 HTTP worker，且 url 可省略 |
+| `url` | conditional | static string | upload.enabled 为 true 时必填；绝对 HTTP(S) URL，最大 256 bytes |
 | `headers` | no | empty map | 最多 8 项；value 可引用 secret |
-| `verify_ssl` | no | true | false 产生高可见度安全警告 |
+| `verify_ssl` | no | true | 仅用于 HTTPS；false 产生高可见度安全警告 |
 | `connect_timeout` | no | 3 s | 1–15 s |
 | `request_timeout` | no | 5 s | 1–30 s |
 | `batch_records` | no | 8 | 1–8 |
@@ -150,11 +155,12 @@ headers；用户不得覆盖 `Host`、`Content-Length` 或 `Content-Type`。响�
 - `wifi_reserved_slots >= queue_capacity`。
 - 过滤规则不符合 [interceptor-rules.md](interceptor-rules.md)。
 - 未配置 `protocol` 却配置 climate、filters 或任何旁路控制入口。
-- `capture.enabled: true` 但缺少 `capture.upload`。
-- upload URL 不是 HTTPS、header 重复/越界、超时或重试范围非法。
+- `capture.upload.enabled: true` 但缺少 URL。
+- upload URL 不是 HTTP(S)、header 重复/越界、超时或重试范围非法。
 
 配置阶段必须警告但允许用户显式确认：
 
+- 使用明文 HTTP 上报。
 - 使用 ESP32-C3 启动绑带脚。
 - 使用 GPIO18/19 导致 USB Serial/JTAG 不可用。
 - 两端波特率、数据位、校验位或停止位不一致。

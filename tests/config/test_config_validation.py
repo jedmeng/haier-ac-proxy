@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -8,6 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "config" / "fixtures"
+CONFIGS = ROOT / "configs"
 
 
 def run_config(path: Path) -> subprocess.CompletedProcess[str]:
@@ -20,10 +22,24 @@ def run_config(path: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def test_configs_only_include_common():
+    include_pattern = re.compile(r"!include\s+([^\s#]+)")
+    for path in CONFIGS.glob("*.yaml"):
+        if path.name in {"common-esp32-c3.yaml", "secrets.yaml", "secrets.example.yaml"}:
+            continue
+        includes = include_pattern.findall(path.read_text(encoding="utf-8"))
+        assert includes == ["common-esp32-c3.yaml"], (
+            f"{path.name} must include only common-esp32-c3.yaml, got {includes}"
+        )
+
+
 @pytest.mark.parametrize(
     "filename",
     [
         "valid-transparent.yaml",
+        "valid-http-capture.yaml",
+        "valid-log-only-capture.yaml",
+        "valid-disabled-upload.yaml",
     ],
 )
 def test_valid_config(filename: str):
@@ -35,9 +51,17 @@ def test_valid_config(filename: str):
     ("filename", "message"),
     [
         ("invalid-same-uart.yaml", "must reference different UARTs"),
+        ("invalid-legacy-ac-uart-id.yaml", "[ac_uart_id] is an invalid option"),
         ("invalid-filter-without-protocol.yaml", "require an explicitly configured protocol"),
-        ("invalid-capture-without-upload.yaml", "requires capture.upload"),
+        (
+            "invalid-capture-without-upload.yaml",
+            "capture.upload.enabled requires capture.upload.url",
+        ),
         ("invalid-capture-points.yaml", "[points] is an invalid option"),
+        (
+            "invalid-upload-scheme.yaml",
+            "must be an absolute http:// or https:// URL",
+        ),
         ("invalid-filter-mask.yaml", "mask length must equal value length"),
         (
             "invalid-business-uart-logger.yaml",

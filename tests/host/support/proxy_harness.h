@@ -12,22 +12,22 @@ class ProxyHarness {
  public:
   void set_capture(bool enabled) { capture_enabled_ = enabled; }
   FakeUart<> &wifi() { return wifi_; }
-  FakeUart<> &air() { return air_; }
+  FakeUart<> &ac() { return ac_; }
 
   void loop(size_t budget = 128) {
-    relay_(wifi_, air_, wifi_capture_, wifi_capture_size_, budget);
-    relay_(air_, wifi_, air_capture_, air_capture_size_, budget);
+    relay_(wifi_, ac_, wifi_capture_, wifi_capture_size_, budget);
+    relay_(ac_, wifi_, ac_capture_, ac_capture_size_, budget);
   }
 
   void reset() {
     wifi_.clear_tx();
-    air_.clear_tx();
+    ac_.clear_tx();
     wifi_capture_size_ = 0;
-    air_capture_size_ = 0;
+    ac_capture_size_ = 0;
   }
 
   size_t wifi_capture_size() const { return wifi_capture_size_; }
-  size_t air_capture_size() const { return air_capture_size_; }
+  size_t ac_capture_size() const { return ac_capture_size_; }
 
  private:
   void relay_(FakeUart<> &source, FakeUart<> &target, std::array<uint8_t, 4096> &capture,
@@ -42,12 +42,12 @@ class ProxyHarness {
   }
 
   FakeUart<> wifi_{};
-  FakeUart<> air_{};
+  FakeUart<> ac_{};
   bool capture_enabled_{false};
   std::array<uint8_t, 4096> wifi_capture_{};
-  std::array<uint8_t, 4096> air_capture_{};
+  std::array<uint8_t, 4096> ac_capture_{};
   size_t wifi_capture_size_{0};
-  size_t air_capture_size_{0};
+  size_t ac_capture_size_{0};
 };
 
 }  // namespace test_support

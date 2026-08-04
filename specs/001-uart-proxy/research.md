@@ -189,7 +189,7 @@ UART 驱动、调度和线速行为。
 **Decision**: 抓包是可选旁路工具，不是运行模式。启用时，只对实际写往对端的数据形成
 有序记录，保存发起方、请求/响应角色、方向、exchange sequence、boot/session ID、全局
 序号、单调时间、raw bytes 和 gap 标记。它既可与纯透明中继一起使用，也可与已配置协议、
-拦截器和 HA 并行。项目只负责 HTTPS 上报，接收、存储和离线分析由项目外部完成。
+拦截器和 HA 并行。项目只负责 HTTP(S) 上报，接收、存储和离线分析由项目外部完成。
 
 **Rationale**:
 
@@ -213,10 +213,10 @@ UART 驱动、调度和线速行为。
 替代逻辑分析仪测量精确字节间隔、电平、毛刺或波特率。若未知协议依赖亚毫秒间隔分帧，
 必须同时保留逻辑分析仪原始采样作为证据。
 
-## 12. HTTPS 网络上报
+## 12. HTTP(S) 网络上报
 
-**Decision**: 网络上报使用用户选择的 HTTPS JSON batch POST。低优先级 uploader 消费固定
-抓包环；URL、静态 headers/secret、TLS 验证、连接/请求超时、batch 和退避可配置。DNS、
+**Decision**: 网络上报使用用户选择的 HTTP(S) JSON batch POST。低优先级 uploader 消费固定
+抓包环；URL、静态 headers/secret、HTTPS 的 TLS 验证、连接/请求超时、batch 和退避可配置。DNS、
 连接、TLS、序列化和重试均不得运行在 UART 路径。上传默认关闭、只能出站，固件忽略 HTTP
 响应 body。
 

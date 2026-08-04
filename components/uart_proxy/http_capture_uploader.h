@@ -14,7 +14,7 @@
 
 namespace esphome::uart_proxy {
 
-// CaptureUploader 的 ESP32 HTTPS 实现。公共方法由主循环调用，task_loop_ 仅在网络任务运行。
+// CaptureUploader 的 ESP32 HTTP(S) 实现。公共方法由主循环调用，task_loop_ 仅在网络任务运行。
 class HttpCaptureUploader final : public CaptureUploader {
  public:
   static constexpr size_t MAX_HEADERS = 8;

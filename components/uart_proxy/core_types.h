@@ -66,7 +66,7 @@ using WireBuffer = FixedBytes<MAX_WIRE_SIZE>;
 using PayloadBuffer = FixedBytes<MAX_PAYLOAD_SIZE>;
 
 // Direction 描述线上实际传输方向。
-enum class Direction : uint8_t { WIFI_TO_AIR, AIR_TO_WIFI };
+enum class Direction : uint8_t { WIFI_TO_AC, AC_TO_WIFI };
 
 // 抓包按交换发起方和当前记录的请求/响应角色描述实际传输。
 enum class CaptureInitiator : uint8_t { WIFI_MODULE, AIR_CONDITIONER };
@@ -80,10 +80,10 @@ enum class TransactionOrigin : uint8_t { WIFI, HOME_ASSISTANT, RAW };
 enum class CaptureOrigin : uint8_t { RELAY, FILTER_MODIFIED, HOME_ASSISTANT };
 
 constexpr Direction direction_for_capture(CaptureInitiator initiator, CaptureRole role) {
-  const bool wifi_to_air =
+  const bool wifi_to_ac =
       (initiator == CaptureInitiator::WIFI_MODULE && role == CaptureRole::REQUEST) ||
       (initiator == CaptureInitiator::AIR_CONDITIONER && role == CaptureRole::RESPONSE);
-  return wifi_to_air ? Direction::WIFI_TO_AIR : Direction::AIR_TO_WIFI;
+  return wifi_to_ac ? Direction::WIFI_TO_AC : Direction::AC_TO_WIFI;
 }
 
 enum class DecodeResult : uint8_t {

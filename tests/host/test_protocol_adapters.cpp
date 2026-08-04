@@ -13,7 +13,7 @@ class FakeDomesticAdapter final : public ProtocolAdapter {
   AdapterKey key() const override { return AdapterKey::EXTERNAL; }
   const char *key_name() const override { return "domestic_test"; }
   void observe_wifi_frame(const ParsedFrame &) override {}
-  void observe_air_frame(const ParsedFrame &) override {}
+  void observe_ac_frame(const ParsedFrame &) override {}
   CommandResult build_climate_transaction(const ClimateCommand &, WireBuffer &,
                                            uint16_t &) const override {
     return CommandResult::UNSUPPORTED;
@@ -51,7 +51,7 @@ void test_hon_observes_status_and_builds_control() {
   frame.payload = payload.data();
   frame.payload_size = payload.size();
   HonAdapter adapter;
-  adapter.observe_air_frame(frame);
+  adapter.observe_ac_frame(frame);
   TEST_ASSERT_TRUE(adapter.climate_state().ready);
   TEST_ASSERT_FLOAT_WITHIN(0.01F, 24.0F, adapter.climate_state().target_temperature);
 

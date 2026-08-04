@@ -40,10 +40,10 @@ class ProtocolAdapter {
     return codec_.decode(wire, out, payload);
   }
   virtual RequestTraits classify_request(const ParsedFrame &request) const;
-  virtual ResponseDisposition classify_air_frame(const ParsedFrame &air_frame,
+  virtual ResponseDisposition classify_ac_frame(const ParsedFrame &ac_frame,
                                                   const ActiveTransactionView *active) const;
   virtual void observe_wifi_frame(const ParsedFrame &frame) = 0;
-  virtual void observe_air_frame(const ParsedFrame &frame) = 0;
+  virtual void observe_ac_frame(const ParsedFrame &frame) = 0;
   virtual CommandResult build_climate_transaction(const ClimateCommand &command, WireBuffer &out,
                                                    uint16_t &request_key) const = 0;
   virtual ClimateStateSnapshot climate_state() const = 0;
@@ -62,13 +62,13 @@ inline RequestTraits ProtocolAdapter::classify_request(const ParsedFrame &reques
   return traits;
 }
 
-inline ResponseDisposition ProtocolAdapter::classify_air_frame(const ParsedFrame &air_frame,
+inline ResponseDisposition ProtocolAdapter::classify_ac_frame(const ParsedFrame &ac_frame,
                                                                const ActiveTransactionView *active) const {
   // 默认实现刻意保守：无法证明是响应的帧只作为主动状态或无关帧处理。
-  if (air_frame.frame_type != 0x02 && air_frame.frame_type != 0x05 && air_frame.frame_type != 0x06)
+  if (ac_frame.frame_type != 0x02 && ac_frame.frame_type != 0x05 && ac_frame.frame_type != 0x06)
     return ResponseDisposition::UNRELATED;
   if (active == nullptr)
-    return air_frame.frame_type == 0x02 || air_frame.frame_type == 0x06
+    return ac_frame.frame_type == 0x02 || ac_frame.frame_type == 0x06
                ? ResponseDisposition::UNSOLICITED_STATUS
                : ResponseDisposition::UNRELATED;
   if (active->origin == TransactionOrigin::HOME_ASSISTANT)

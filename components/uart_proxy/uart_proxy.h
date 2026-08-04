@@ -24,8 +24,8 @@ enum class DiagnosticMetric : uint8_t {
   QUEUE_HIGH_WATER,
   WIFI_RX_BYTES,
   WIFI_TX_BYTES,
-  AIR_RX_BYTES,
-  AIR_TX_BYTES,
+  AC_RX_BYTES,
+  AC_TX_BYTES,
   VALID_FRAMES,
   FRAME_ERRORS,
   FIFO_OVERFLOWS,
@@ -63,7 +63,7 @@ enum class DiagnosticText : uint8_t {
 class UartProxy : public Component {
  public:
   UartProxy();
-  void set_air_uart(uart::UARTComponent *uart) { air_uart_.set_uart_parent(uart); }
+  void set_ac_uart(uart::UARTComponent *uart) { ac_uart_.set_uart_parent(uart); }
   void set_wifi_uart(uart::UARTComponent *uart) { wifi_uart_.set_uart_parent(uart); }
   void set_protocol(AdapterKey key);
   bool register_protocol_adapter(ProtocolAdapter *adapter) { return adapter_registry_.add(adapter); }
@@ -77,6 +77,14 @@ class UartProxy : public Component {
   void set_passthrough_guard_time(uint32_t value) { passthrough_guard_ms_ = value; }
   void set_diagnostic_update_interval(uint32_t value) { diagnostic_update_interval_ms_ = value; }
   void set_capture_enabled(bool enabled) { capture_enabled_ = enabled; }
+  void set_capture_log_enabled(bool enabled) {
+    capture_log_enabled_ = enabled;
+    capture_manager_.set_log_enabled(enabled);
+  }
+  void set_capture_upload_enabled(bool enabled) {
+    capture_upload_enabled_ = enabled;
+    capture_manager_.set_upload_enabled(enabled);
+  }
   void set_capture_batch_records(uint8_t records) { capture_manager_.set_batch_records(records); }
   void set_capture_session_label(const std::string &label) { capture_manager_.set_session_label(label); }
   void set_capture_retry(uint8_t max_attempts, uint32_t initial_ms, uint32_t max_ms) {
@@ -122,24 +130,24 @@ class UartProxy : public Component {
  protected:
   // 两侧 UART 每轮都有固定读取预算，避免持续高流量的一侧饿死另一侧。
   void process_wifi_input_(uint32_t now_ms);
-  void process_air_input_(uint32_t now_ms);
+  void process_ac_input_(uint32_t now_ms);
 
   // unit 是 FrameAssembler 产出的完整候选帧，或超时/溢出后必须保守透传的原始块。
   void process_wifi_unit_(const WireBuffer &wire, bool timed_out, uint32_t now_ms);
-  void process_air_unit_(const WireBuffer &wire, bool already_forwarded, uint32_t now_ms);
+  void process_ac_unit_(const WireBuffer &wire, bool already_forwarded, uint32_t now_ms);
 
   // 事务派发和超时推进始终在主循环内串行执行，不需要锁。
   void dispatch_next_(uint32_t now_ms);
   void check_active_timeout_(uint32_t now_ms);
   void complete_active_(TransactionResult result);
-  void write_air_(ByteSpan data, CaptureOrigin origin, uint32_t transaction_sequence = 0);
+  void write_ac_(ByteSpan data, CaptureOrigin origin, uint32_t transaction_sequence = 0);
   void write_wifi_(ByteSpan data, CaptureOrigin origin, uint32_t transaction_sequence = 0);
   void capture_transmission_(Direction direction, ByteSpan data, CaptureOrigin origin,
                              uint32_t transaction_sequence);
   uint64_t monotonic_us_() const;
 
   // 硬件端口。UARTDevice 只引用 ESPHome uart: 组件，不拥有底层驱动。
-  uart::UARTDevice air_uart_{};
+  uart::UARTDevice ac_uart_{};
   uart::UARTDevice wifi_uart_{};
 
   // 内建协议对象在整个 UartProxy 生命周期内存在，注册表中的指针因此始终有效。
@@ -154,7 +162,7 @@ class UartProxy : public Component {
   Transaction active_{};
   bool has_active_{false};
   FrameAssembler wifi_assembler_{};
-  FrameAssembler air_assembler_{};
+  FrameAssembler ac_assembler_{};
   CaptureManager capture_manager_{};
   CaptureExchangeTracker capture_exchange_{};
   HttpCaptureUploader capture_uploader_{};
@@ -169,6 +177,8 @@ class UartProxy : public Component {
   uint32_t passthrough_guard_ms_{250};
   uint32_t diagnostic_update_interval_ms_{1000};
   bool capture_enabled_{false};
+  bool capture_log_enabled_{false};
+  bool capture_upload_enabled_{false};
 
   // Python codegen 通过 begin/set/commit 三步构造一条规则，避免暴露复杂 C++ 初始化表达式。
   InterceptorRule pending_filter_{};

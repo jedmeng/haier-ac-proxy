@@ -13,7 +13,7 @@ but the harness and acceptance assertions must be delivered.
 **Purpose**: Establish a reproducible ESPHome/PlatformIO/uv project.
 
 - [x] T001 Create repository ignore, license, readme, uv metadata, and PlatformIO configuration in `.gitignore`, `LICENSE`, `README.md`, `pyproject.toml`, and `platformio.ini`
-- [x] T002 Create the ESPHome external-component, examples, host-test, config-test, and HIL directory structure described in `specs/001-uart-proxy/plan.md`
+- [x] T002 Create the ESPHome external-component, configs, host-test, config-test, and HIL directory structure described in `specs/001-uart-proxy/plan.md`
 - [x] T003 [P] Add shared formatting, compile-warning, and test settings to `platformio.ini` and `pyproject.toml`
 
 ---
@@ -48,7 +48,7 @@ ordered raw records and gaps, then verify HTTPS retry behavior while relay outpu
 - [x] T014 [US1] Implement the ESP-IDF low-priority HTTPS worker with configurable URL, headers, TLS, timeouts, and retry policy in `components/uart_proxy/http_capture_uploader.h` and `components/uart_proxy/http_capture_uploader.cpp`
 - [x] T015 [US1] Integrate fixed capture production and non-blocking uploader polling in `components/uart_proxy/capture_manager.h` and `components/uart_proxy/capture_manager.cpp`
 - [x] T016 [US1] Add capture/upload schema and generated configuration wiring in `components/uart_proxy/__init__.py`
-- [x] T017 [US1] Add the first-use transparent relay plus capture example in `examples/esp32-c3-capture-only.yaml`
+- [x] T017 [US1] Add the first-use transparent relay plus capture config in `configs/esp32-c3-capture-only.yaml`
 
 **Checkpoint**: Capture and HTTPS submission work independently of protocol/control features.
 
@@ -93,7 +93,7 @@ and response ownership.
 **Goal**: Expose a standard climate entity plus diagnostics for explicitly selected hOn or SmartAir2
 adapters.
 
-**Independent Test**: Compile both protocol examples, simulate state frames and control calls, and verify
+**Independent Test**: Compile both protocol configs, simulate state frames and control calls, and verify
 traits, generated requests, response-confirmed state, and absence of raw-command services.
 
 - [x] T026 [P] [US4] Write failing hOn/SmartAir2 state and climate-command vector tests in `tests/host/test_protocol_adapters.cpp`
@@ -102,7 +102,7 @@ traits, generated requests, response-confirmed state, and absence of raw-command
 - [x] T029 [US4] Implement the ESPHome climate platform and code generation in `components/uart_proxy/climate.py`, `components/uart_proxy/uart_proxy_climate.h`, and `components/uart_proxy/uart_proxy_climate.cpp`
 - [x] T030 [P] [US4] Implement numeric diagnostic sensors in `components/uart_proxy/sensor.py`
 - [x] T031 [P] [US4] Implement state/error diagnostic text sensors in `components/uart_proxy/text_sensor.py`
-- [x] T032 [US4] Add hOn observation and normal-use examples plus SmartAir2 example in `examples/esp32-c3-hon-with-capture.yaml`, `examples/esp32-c3-hon-normal.yaml`, and `examples/esp32-c3-smartair2.yaml`
+- [x] T032 [US4] Add hOn observation and normal-use configs plus SmartAir2 config in `configs/esp32-c3-hon-with-capture.yaml`, `configs/esp32-c3-hon-normal.yaml`, and `configs/esp32-c3-smartair2.yaml`
 
 **Checkpoint**: Home Assistant control is available only with an explicit adapter.
 
@@ -128,7 +128,7 @@ verify first-match behavior and integrity-field regeneration.
 
 - [x] T037 [P] Add valid/invalid ESPHome configuration fixtures and pytest validation in `tests/config/`
 - [x] T038 [P] Add dual USB-UART HIL harness in `tests/hil/conftest.py` and `tests/hil/test_dual_uart_proxy.py`; use the user-configured external HTTPS endpoint for upload observation rather than implementing a collector
-- [x] T039 Add ESP32-C3/ESP-IDF compile checks for all examples to `scripts/validate.py` and validate generated firmware
+- [x] T039 Add ESP32-C3/ESP-IDF compile checks for all configs to `scripts/validate.py` and validate generated firmware
 - [x] T040 Harden malformed lengths, queue/ring overflow, HTTP failure, network loss, and shutdown paths across `components/uart_proxy/`
 - [x] T041 Document architecture, wiring, configuration phases, HTTPS envelope, security boundaries, and known limitations in `README.md`
 - [x] T042 Run host/config/compile validation, record unavailable hardware-only checks, and reconcile `specs/001-uart-proxy/quickstart.md` (hardware HIL/soak remains an on-device acceptance gate)

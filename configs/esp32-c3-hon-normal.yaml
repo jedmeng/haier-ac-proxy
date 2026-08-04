@@ -1,5 +1,5 @@
 substitutions:
-  device_name: haier-smartair2
+  device_name: haier-hon-normal
 
 packages:
   common: !include common-esp32-c3.yaml
@@ -7,12 +7,15 @@ packages:
 esphome:
   name: ${device_name}
 
-# 仅在抓包确认设备使用 SmartAir2 后启用。
+api:
+
 uart_proxy:
   id: haier_proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
-  protocol: smartair2
+  protocol: hon
+  queue_capacity: 8
+  wifi_reserved_slots: 2
   capture:
     enabled: false
 
@@ -24,15 +27,17 @@ climate:
 sensor:
   - platform: uart_proxy
     uart_proxy_id: haier_proxy
-    valid_frames:
-      name: UART Proxy Valid Frames
+    queue_depth:
+      name: UART Proxy Queue Depth
     frame_errors:
       name: UART Proxy Frame Errors
+    ha_busy_rejections:
+      name: UART Proxy HA Busy Rejections
 
 text_sensor:
   - platform: uart_proxy
     uart_proxy_id: haier_proxy
     proxy_state:
       name: UART Proxy State
-    protocol_adapter:
-      name: UART Proxy Protocol
+    climate_readiness:
+      name: UART Proxy Climate Readiness

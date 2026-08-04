@@ -11,11 +11,12 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = (
-    "examples/esp32-c3-capture-only.yaml",
-    "examples/esp32-c3-hon-with-capture.yaml",
-    "examples/esp32-c3-hon-normal.yaml",
-    "examples/esp32-c3-smartair2.yaml",
+CONFIGS = (
+    "configs/esp32-c3-capture-only.yaml",
+    "configs/esp32-c3-capture-diagnostics.yaml",
+    "configs/esp32-c3-hon-with-capture.yaml",
+    "configs/esp32-c3-hon-normal.yaml",
+    "configs/esp32-c3-smartair2.yaml",
 )
 
 
@@ -29,12 +30,12 @@ def main() -> int:
     parser.add_argument(
         "--compile",
         action="store_true",
-        help="also compile every ESP32-C3 example (downloads/builds ESP-IDF dependencies)",
+        help="also compile every ESP32-C3 config (downloads/builds ESP-IDF dependencies)",
     )
     parser.add_argument(
         "--hil",
         action="store_true",
-        help="also run tests marked hil; requires HIL_WIFI_PORT and HIL_AIR_PORT",
+        help="also run tests marked hil; requires HIL_WIFI_PORT and HIL_AC_PORT",
     )
     args = parser.parse_args()
 
@@ -55,17 +56,17 @@ def main() -> int:
         [sys.executable, "-m", "pytest", "tests/config", "-q"],
         environment,
     )
-    for example in EXAMPLES:
+    for config in CONFIGS:
         run(
-            f"ESPHome config: {example}",
-            [sys.executable, "-m", "esphome", "-q", "config", example],
+            f"ESPHome config: {config}",
+            [sys.executable, "-m", "esphome", "-q", "config", config],
             environment,
         )
     if args.compile:
-        for example in EXAMPLES:
+        for config in CONFIGS:
             run(
-                f"ESP32-C3 compile: {example}",
-                [sys.executable, "-m", "esphome", "compile", example],
+                f"ESP32-C3 compile: {config}",
+                [sys.executable, "-m", "esphome", "compile", config],
                 environment,
             )
     if args.hil:

@@ -39,7 +39,7 @@ flowchart TB
 
     subgraph Hardware["硬件与系统层"]
         WifiUart["原 WiFi UART"]
-        AirUart["空调 UART"]
+        ACUart["空调 UART"]
         Network["WiFi / TCP / TLS"]
     end
 
@@ -47,7 +47,7 @@ flowchart TB
     Codegen --> Proxy
     HA <--> Proxy
     WifiUart <--> Proxy
-    AirUart <--> Proxy
+    ACUart <--> Proxy
     Proxy --> Queue
     Proxy --> Filter
     Proxy --> Adapter

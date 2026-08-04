@@ -1,0 +1,68 @@
+substitutions:
+  device_name: haier-ac-proxy
+
+packages:
+  common: !include common-esp32-c3.yaml
+
+esphome:
+  name: ${device_name}
+
+uart_proxy:
+  id: haier_proxy
+  ac_uart_id: ac_uart
+  wifi_uart_id: factory_wifi_uart
+  capture:
+    enabled: true
+    log: true
+    session_label: haier-uart-capture
+    upload:
+      enabled: false
+      url: !secret capture_url
+      headers:
+        Authorization: !secret capture_authorization
+      verify_ssl: false
+      connect_timeout: 3s
+      request_timeout: 5s
+      retry_initial: 1s
+      retry_max: 60s
+      max_attempts: 5
+
+# GPIO19 已用于原 WiFi UART RX，无法使用 ESP32-C3 原生 USB 日志。
+# Web Server 通过 WiFi 展示诊断实体和 ESPHome 系统日志。
+web_server:
+  port: 80
+  version: 3
+  local: true
+  log: true
+  auth:
+    username: !secret web_server_username
+    password: !secret web_server_password
+    type: digest
+
+sensor:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    wifi_rx_bytes:
+      name: UART Proxy WiFi RX Bytes
+    wifi_tx_bytes:
+      name: UART Proxy WiFi TX Bytes
+    ac_rx_bytes:
+      name: UART Proxy AC RX Bytes
+    ac_tx_bytes:
+      name: UART Proxy AC TX Bytes
+    fifo_overflows:
+      name: UART Proxy FIFO Overflows
+    capture_dropped_records:
+      name: UART Proxy Capture Dropped Records
+    capture_upload_retries:
+      name: UART Proxy Capture Upload Retries
+
+text_sensor:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    proxy_state:
+      name: UART Proxy State
+    last_error:
+      name: UART Proxy Last Error
+    capture_upload_state:
+      name: UART Proxy Capture Upload State

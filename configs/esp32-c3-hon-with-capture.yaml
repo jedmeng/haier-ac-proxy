@@ -7,10 +7,12 @@ packages:
 esphome:
   name: ${device_name}
 
+api:
+
 # 仅在离线抓包确认国内机型使用 hOn 后启用 protocol、filters 和 climate。
 uart_proxy:
   id: haier_proxy
-  air_uart_id: air_uart
+  ac_uart_id: ac_uart
   wifi_uart_id: factory_wifi_uart
   protocol: hon
   queue_capacity: 8
@@ -26,9 +28,9 @@ uart_proxy:
     enabled: true
     session_label: hon-post-analysis-observation
     upload:
-      url: https://capture.example.invalid/v2/uart-exchanges
+      url: !secret capture_url
       headers:
-        Authorization: Bearer replace-me
+        Authorization: !secret capture_authorization
       verify_ssl: true
 
 climate:

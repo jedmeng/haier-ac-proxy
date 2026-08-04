@@ -96,8 +96,8 @@ void UartProxy::setup() {
   queue_.configure(queue_capacity_, wifi_reserved_slots_);
   wifi_assembler_.set_inter_byte_timeout(inter_byte_timeout_ms_);
   wifi_assembler_.set_frame_timeout(frame_timeout_ms_);
-  air_assembler_.set_inter_byte_timeout(inter_byte_timeout_ms_);
-  air_assembler_.set_frame_timeout(frame_timeout_ms_);
+  ac_assembler_.set_inter_byte_timeout(inter_byte_timeout_ms_);
+  ac_assembler_.set_frame_timeout(frame_timeout_ms_);
   capture_manager_.set_diagnostics(&diagnostics_);
 
   if (capture_enabled_) {
@@ -118,8 +118,8 @@ void UartProxy::setup() {
 #endif
     capture_manager_.start(device_id, boot_id, session_id);
     // worker 启动失败只关闭上报能力，不阻止 UART 代理 setup 完成。
-    if (!capture_uploader_.start())
-      ESP_LOGE(TAG, "Failed to start capture HTTPS worker");
+    if (capture_upload_enabled_ && !capture_uploader_.start())
+      ESP_LOGE(TAG, "Failed to start capture HTTP worker");
   }
 }
 
@@ -128,23 +128,23 @@ void UartProxy::loop() {
 
   // 先排空当前可用 UART 数据，再处理边界超时和事务派发，减少接收缓冲溢出的概率。
   process_wifi_input_(now_ms);
-  process_air_input_(now_ms);
+  process_ac_input_(now_ms);
 
   if (adapter_ != nullptr) {
     // push() 之外仍需 poll()：最后一个字节之后可能再也没有新字节触发超时判断。
     auto wifi_timeout = wifi_assembler_.poll(now_ms);
     if (wifi_timeout.event == FrameAssembler::Event::RAW_TIMEOUT)
       process_wifi_unit_(wifi_timeout.wire, true, now_ms);
-    auto air_timeout = air_assembler_.poll(now_ms);
-    if (air_timeout.event == FrameAssembler::Event::RAW_TIMEOUT)
-      process_air_unit_(air_timeout.wire, !has_active_ || active_.origin != TransactionOrigin::HOME_ASSISTANT, now_ms);
+    auto ac_timeout = ac_assembler_.poll(now_ms);
+    if (ac_timeout.event == FrameAssembler::Event::RAW_TIMEOUT)
+      process_ac_unit_(ac_timeout.wire, !has_active_ || active_.origin != TransactionOrigin::HOME_ASSISTANT, now_ms);
   }
 
   check_active_timeout_(now_ms);
   dispatch_next_(now_ms);
 
   // CaptureManager::loop() 不执行 TLS；它只与异步 uploader 交换批次和结果。
-  if (capture_enabled_)
+  if (capture_enabled_ && capture_upload_enabled_)
     capture_manager_.loop(capture_uploader_, now_ms);
 }
 
@@ -164,7 +164,7 @@ void UartProxy::process_wifi_input_(uint32_t now_ms) {
   diagnostics_.wifi_rx_bytes += count;
   if (adapter_ == nullptr) {
     // 透明模式不等待帧边界，收到多少就立即写多少。
-    write_air_({bytes.data(), count}, CaptureOrigin::RELAY);
+    write_ac_({bytes.data(), count}, CaptureOrigin::RELAY);
     return;
   }
   for (size_t i = 0; i < count; i++) {
@@ -181,14 +181,14 @@ void UartProxy::process_wifi_input_(uint32_t now_ms) {
   }
 }
 
-void UartProxy::process_air_input_(uint32_t now_ms) {
+void UartProxy::process_ac_input_(uint32_t now_ms) {
   std::array<uint8_t, UART_LOOP_BUDGET> bytes{};
   size_t count = 0;
-  while (count < bytes.size() && air_uart_.available() > 0 && air_uart_.read_byte(&bytes[count]))
+  while (count < bytes.size() && ac_uart_.available() > 0 && ac_uart_.read_byte(&bytes[count]))
     count++;
   if (count == 0)
     return;
-  diagnostics_.air_rx_bytes += count;
+  diagnostics_.ac_rx_bytes += count;
 
   if (adapter_ == nullptr) {
     write_wifi_({bytes.data(), count}, CaptureOrigin::RELAY);
@@ -201,14 +201,14 @@ void UartProxy::process_air_input_(uint32_t now_ms) {
   if (!gate_for_ha)
     write_wifi_({bytes.data(), count}, CaptureOrigin::RELAY, has_active_ ? active_.sequence : 0);
   for (size_t i = 0; i < count; i++) {
-    const auto result = air_assembler_.push(bytes[i], now_ms);
+    const auto result = ac_assembler_.push(bytes[i], now_ms);
     if (result.event == FrameAssembler::Event::FRAME)
-      process_air_unit_(result.wire, !gate_for_ha, now_ms);
+      process_ac_unit_(result.wire, !gate_for_ha, now_ms);
     else if (result.event == FrameAssembler::Event::RAW_TIMEOUT)
-      process_air_unit_(result.wire, !gate_for_ha, now_ms);
+      process_ac_unit_(result.wire, !gate_for_ha, now_ms);
     else if (result.event == FrameAssembler::Event::BUFFER_OVERFLOW) {
       diagnostics_.frame_overflows++;
-      process_air_unit_(result.wire, !gate_for_ha, now_ms);
+      process_ac_unit_(result.wire, !gate_for_ha, now_ms);
     }
   }
 }
@@ -274,7 +274,7 @@ void UartProxy::process_wifi_unit_(const WireBuffer &wire, bool timed_out, uint3
     diagnostics_.wifi_queue_overflows++;
 }
 
-void UartProxy::process_air_unit_(const WireBuffer &wire, bool already_forwarded, uint32_t) {
+void UartProxy::process_ac_unit_(const WireBuffer &wire, bool already_forwarded, uint32_t) {
   ParsedFrame parsed;
   PayloadBuffer payload;
   if (adapter_->decode_wire(wire.span(), parsed, payload) != DecodeResult::VALID) {
@@ -286,7 +286,7 @@ void UartProxy::process_air_unit_(const WireBuffer &wire, bool already_forwarded
   }
   diagnostics_.valid_frames++;
   // 所有有效空调帧都可更新 shadow state，不要求它一定属于当前事务。
-  adapter_->observe_air_frame(parsed);
+  adapter_->observe_ac_frame(parsed);
   ActiveTransactionView active_view;
   ActiveTransactionView *active_ptr = nullptr;
   if (has_active_) {
@@ -295,7 +295,7 @@ void UartProxy::process_air_unit_(const WireBuffer &wire, bool already_forwarded
     active_view.request_key = active_.request_key;
     active_ptr = &active_view;
   }
-  const ResponseDisposition disposition = adapter_->classify_air_frame(parsed, active_ptr);
+  const ResponseDisposition disposition = adapter_->classify_ac_frame(parsed, active_ptr);
   if (disposition == ResponseDisposition::MATCH_ACTIVE_HA_RESPONSE) {
     // 明确属于 HA 的响应由代理消费，不转发给原厂 WiFi 模块。
     complete_active_(TransactionResult::SUCCESS);
@@ -319,8 +319,8 @@ void UartProxy::dispatch_next_(uint32_t now_ms) {
   active_.state = TransactionState::DISPATCHING;
   if (active_.origin == TransactionOrigin::HOME_ASSISTANT)
     // 清除 HA 事务边界处残留的空调半帧，避免跨事务拼接导致错误归属。
-    air_assembler_.reset();
-  write_air_(active_.wire.span(), active_.capture_origin, active_.sequence);
+    ac_assembler_.reset();
+  write_ac_(active_.wire.span(), active_.capture_origin, active_.sequence);
   if (!active_.expects_response) {
     complete_active_(TransactionResult::SUCCESS);
     return;
@@ -381,19 +381,19 @@ AdmissionResult UartProxy::submit_climate_command(const ClimateCommand &command)
   return admitted;
 }
 
-void UartProxy::write_air_(ByteSpan data, CaptureOrigin origin, uint32_t transaction_sequence) {
+void UartProxy::write_ac_(ByteSpan data, CaptureOrigin origin, uint32_t transaction_sequence) {
   if (data.empty())
     return;
   // 抓包记录实际跨过代理并发往对端的数据。
-  capture_transmission_(Direction::WIFI_TO_AIR, data, origin, transaction_sequence);
-  air_uart_.write_array(data.data, data.size);
-  diagnostics_.air_tx_bytes += data.size;
+  capture_transmission_(Direction::WIFI_TO_AC, data, origin, transaction_sequence);
+  ac_uart_.write_array(data.data, data.size);
+  diagnostics_.ac_tx_bytes += data.size;
 }
 
 void UartProxy::write_wifi_(ByteSpan data, CaptureOrigin origin, uint32_t transaction_sequence) {
   if (data.empty())
     return;
-  capture_transmission_(Direction::AIR_TO_WIFI, data, origin, transaction_sequence);
+  capture_transmission_(Direction::AC_TO_WIFI, data, origin, transaction_sequence);
   wifi_uart_.write_array(data.data, data.size);
   diagnostics_.wifi_tx_bytes += data.size;
 }
@@ -439,7 +439,7 @@ const char *UartProxy::active_origin() const {
 }
 
 const char *UartProxy::capture_upload_state() const {
-  if (!capture_enabled_)
+  if (!capture_enabled_ || !capture_upload_enabled_)
     return "disabled";
   if (capture_manager_.paused())
     return "paused";
@@ -456,10 +456,10 @@ float UartProxy::diagnostic_value(DiagnosticMetric metric) const {
       return static_cast<float>(diagnostics_.wifi_rx_bytes);
     case DiagnosticMetric::WIFI_TX_BYTES:
       return static_cast<float>(diagnostics_.wifi_tx_bytes);
-    case DiagnosticMetric::AIR_RX_BYTES:
-      return static_cast<float>(diagnostics_.air_rx_bytes);
-    case DiagnosticMetric::AIR_TX_BYTES:
-      return static_cast<float>(diagnostics_.air_tx_bytes);
+    case DiagnosticMetric::AC_RX_BYTES:
+      return static_cast<float>(diagnostics_.ac_rx_bytes);
+    case DiagnosticMetric::AC_TX_BYTES:
+      return static_cast<float>(diagnostics_.ac_tx_bytes);
     case DiagnosticMetric::VALID_FRAMES:
       return static_cast<float>(diagnostics_.valid_frames);
     case DiagnosticMetric::FRAME_ERRORS:
@@ -530,6 +530,8 @@ void UartProxy::dump_config() {
   ESP_LOGCONFIG(TAG, "  Protocol: %s", protocol_name());
   ESP_LOGCONFIG(TAG, "  Transaction queue: %u, WiFi reserved: %u", queue_capacity_, wifi_reserved_slots_);
   ESP_LOGCONFIG(TAG, "  Capture: %s", capture_enabled_ ? "enabled" : "disabled");
+  ESP_LOGCONFIG(TAG, "  Capture log: %s", capture_log_enabled_ ? "enabled" : "disabled");
+  ESP_LOGCONFIG(TAG, "  Capture upload: %s", capture_upload_enabled_ ? "enabled" : "disabled");
 }
 
 }  // namespace esphome::uart_proxy

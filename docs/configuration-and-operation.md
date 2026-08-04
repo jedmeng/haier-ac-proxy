@@ -22,7 +22,7 @@ logger:
   level: INFO
 
 uart:
-  - id: air_uart
+  - id: ac_uart
     tx_pin: GPIO1
     rx_pin: GPIO2
     baud_rate: 9600
@@ -53,7 +53,7 @@ GPIO8       -> 3.3V（当前首批 PCB 的可靠下载飞线）
 
 ```bash
 UV_CACHE_DIR=.uv-cache uv run esphome run \
-  examples/esp32-c3-capture-only.yaml \
+  configs/esp32-c3-capture-only.yaml \
   --device /dev/cu.usbserial-xxxx \
   --no-logs
 ```
@@ -77,7 +77,7 @@ ota:
 
 ```bash
 UV_CACHE_DIR=.uv-cache uv run esphome run \
-  examples/esp32-c3-capture-only.yaml \
+  configs/esp32-c3-capture-only.yaml \
   --device haier-uart-capture.local \
   --no-logs
 ```
@@ -94,7 +94,7 @@ Flash 损坏或设备无法联网时仍需串口救援。
 - 不设置 `protocol`；
 - 不配置 filters；
 - 不创建 climate；
-- 开启透明转发和 HTTPS 抓包。
+- 开启透明转发，并将抓包同时输出到 INFO 日志和 HTTP(S) 接口。
 
 ### 阶段二：协议确认后的联合观察
 
@@ -118,10 +118,11 @@ ESPHome 配置层会拒绝：
 - RX buffer 小于 512 bytes；
 - 两组 UART 复用同一个 GPIO；
 - logger 使用业务 UART；
+- 抓包上传已开启但没有合法的绝对 HTTP(S) URL；
 - GPIO19 使用原生 USB 日志而不是显式禁用硬件日志；
 - 未配置协议却配置 filters；
 - 开启抓包却没有上传地址；
-- 非 HTTPS 上报地址；
+- 非 HTTP(S) 上报地址；
 - HA 保留槽数量不小于队列容量。
 
 ## 验证命令

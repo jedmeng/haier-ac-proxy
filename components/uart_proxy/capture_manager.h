@@ -14,6 +14,8 @@ namespace esphome::uart_proxy {
 class CaptureManager {
  public:
   void set_diagnostics(Diagnostics *diagnostics) { diagnostics_ = diagnostics; }
+  void set_log_enabled(bool enabled) { log_enabled_ = enabled; }
+  void set_upload_enabled(bool enabled) { upload_enabled_ = enabled; }
   void set_batch_records(uint8_t records) {
     batch_records_ = records == 0 || records > CAPTURE_BATCH_CAPACITY ? CAPTURE_BATCH_CAPACITY : records;
   }
@@ -52,6 +54,8 @@ class CaptureManager {
   uint32_t next_attempt_ms_{0};
   bool request_in_flight_{false};
   bool upload_paused_{false};
+  bool log_enabled_{false};
+  bool upload_enabled_{false};
 };
 
 }  // namespace esphome::uart_proxy

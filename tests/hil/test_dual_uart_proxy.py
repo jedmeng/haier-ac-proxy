@@ -18,7 +18,7 @@ def deterministic_payload(size: int, salt: bytes) -> bytes:
 @pytest.mark.hil
 @pytest.mark.parametrize(
     ("source_index", "target_index", "salt"),
-    [(0, 1, b"wifi-to-air"), (1, 0, b"air-to-wifi")],
+    [(0, 1, b"wifi-to-ac"), (1, 0, b"ac-to-wifi")],
 )
 def test_bidirectional_transparent_relay(hil_ports, source_index, target_index, salt):
     size = int(os.getenv("HIL_STREAM_BYTES", str(1024 * 1024)))

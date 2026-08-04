@@ -56,23 +56,23 @@ void Smartair2Adapter::observe_wifi_frame(const ParsedFrame &frame) {
     observe_status_(frame);
 }
 
-void Smartair2Adapter::observe_air_frame(const ParsedFrame &frame) {
+void Smartair2Adapter::observe_ac_frame(const ParsedFrame &frame) {
   if ((frame.frame_type == 0x02 || frame.frame_type == 0x06) && frame.has_subcommand)
     observe_status_(frame);
 }
 
-ResponseDisposition Smartair2Adapter::classify_air_frame(const ParsedFrame &air_frame,
+ResponseDisposition Smartair2Adapter::classify_ac_frame(const ParsedFrame &ac_frame,
                                                          const ActiveTransactionView *active) const {
-  if ((air_frame.frame_type != 0x02 && air_frame.frame_type != 0x06) || !air_frame.has_subcommand)
+  if ((ac_frame.frame_type != 0x02 && ac_frame.frame_type != 0x06) || !ac_frame.has_subcommand)
     return ResponseDisposition::UNRELATED;
   if (active == nullptr)
     return ResponseDisposition::UNSOLICITED_STATUS;
-  const bool known_response = air_frame.subcommand == SMART_STATUS || air_frame.subcommand == SMART_POWER_ON ||
-                              air_frame.subcommand == SMART_POWER_OFF || air_frame.subcommand == SMART_CONTROL;
+  const bool known_response = ac_frame.subcommand == SMART_STATUS || ac_frame.subcommand == SMART_POWER_ON ||
+                              ac_frame.subcommand == SMART_POWER_OFF || ac_frame.subcommand == SMART_CONTROL;
   if (!known_response)
     return ResponseDisposition::UNRELATED;
   // SMART_STATUS 可作为控制后的状态确认；其他键不一致时不武断归属。
-  if (active->request_key != air_frame.subcommand && air_frame.subcommand != SMART_STATUS)
+  if (active->request_key != ac_frame.subcommand && ac_frame.subcommand != SMART_STATUS)
     return ResponseDisposition::AMBIGUOUS;
   return active->origin == TransactionOrigin::HOME_ASSISTANT
              ? ResponseDisposition::MATCH_ACTIVE_HA_RESPONSE

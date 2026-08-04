@@ -139,7 +139,7 @@ components/
     ├── smartair2_adapter.cpp
     └── adapter_registry.h
 
-examples/
+configs/
 ├── esp32-c3-capture-only.yaml
 ├── esp32-c3-hon-with-capture.yaml
 ├── esp32-c3-hon-normal.yaml

@@ -33,5 +33,5 @@ out/
 coverage/
 
 secrets.yaml
-examples/local-*.yaml
+configs/local-*.yaml
 tests/hil/.runtime/

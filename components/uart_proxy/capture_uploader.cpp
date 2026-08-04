@@ -82,7 +82,7 @@ const char *capture_role_name(CaptureRole role) {
 }
 
 const char *capture_direction_name(CaptureInitiator initiator, CaptureRole role) {
-  return direction_for_capture(initiator, role) == Direction::WIFI_TO_AIR ? "wifi_to_air" : "air_to_wifi";
+  return direction_for_capture(initiator, role) == Direction::WIFI_TO_AC ? "wifi_to_ac" : "ac_to_wifi";
 }
 
 const char *capture_origin_name(CaptureOrigin origin) {

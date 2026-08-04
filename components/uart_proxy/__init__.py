@@ -20,7 +20,7 @@ MULTI_CONF = True
 
 _LOGGER = logging.getLogger(__name__)
 
-CONF_AIR_UART_ID = "air_uart_id"
+CONF_AC_UART_ID = "ac_uart_id"
 CONF_ENABLED = "enabled"
 CONF_WIFI_UART_ID = "wifi_uart_id"
 CONF_QUEUE_CAPACITY = "queue_capacity"
@@ -32,6 +32,7 @@ CONF_PASSTHROUGH_GUARD_TIME = "passthrough_guard_time"
 CONF_DIAGNOSTIC_UPDATE_INTERVAL = "diagnostic_update_interval"
 CONF_CAPTURE = "capture"
 CONF_SESSION_LABEL = "session_label"
+CONF_LOG = "log"
 CONF_UPLOAD = "upload"
 CONF_URL = "url"
 CONF_HEADERS = "headers"
@@ -89,12 +90,14 @@ def _time_range(minimum_ms: int, maximum_ms: int):
 
     return validate
 
-def _validate_https_url(value):
-    """抓包只允许出站 HTTPS，且限制 URL 长度以约束设备端字符串内存。"""
+def _validate_upload_url(value):
+    """抓包只允许出站 HTTP(S)，且限制 URL 长度以约束设备端字符串内存。"""
     value = cv.string_strict(value)
     parsed = urlparse(value)
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise cv.Invalid("capture upload URL must be an absolute https:// URL")
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        raise cv.Invalid(
+            "capture upload URL must be an absolute http:// or https:// URL"
+        )
     if len(value.encode("utf-8")) > 256:
         raise cv.Invalid("capture upload URL must not exceed 256 UTF-8 bytes")
     return value
@@ -187,7 +190,9 @@ FILTER_SCHEMA = cv.Schema(
 
 UPLOAD_SCHEMA = cv.Schema(
     {
-        cv.Required(CONF_URL): _validate_https_url,
+        # 保持旧配置兼容：出现 upload: 时默认开启上传。显式关闭时 URL 可省略。
+        cv.Optional(CONF_ENABLED, default=True): cv.boolean,
+        cv.Optional(CONF_URL): _validate_upload_url,
         cv.Optional(CONF_HEADERS, default={}): _validate_headers,
         cv.Optional(CONF_VERIFY_SSL, default=True): cv.boolean,
         cv.Optional(CONF_CONNECT_TIMEOUT, default="3s"): cv.All(
@@ -215,6 +220,7 @@ CAPTURE_SCHEMA = cv.Schema(
     {
         cv.Optional(CONF_ENABLED, default=False): cv.boolean,
         cv.Optional(CONF_SESSION_LABEL, default=""): _validate_session_label,
+        cv.Optional(CONF_LOG, default=False): cv.boolean,
         cv.Optional(CONF_UPLOAD): UPLOAD_SCHEMA,
     }
 )
@@ -238,8 +244,8 @@ def _validate_filter(config):
 
 def _validate_hub(config):
     """校验代理级资源、时序和能力组合关系。"""
-    if config[CONF_AIR_UART_ID] == config[CONF_WIFI_UART_ID]:
-        raise cv.Invalid("air_uart_id and wifi_uart_id must reference different UARTs")
+    if config[CONF_AC_UART_ID] == config[CONF_WIFI_UART_ID]:
+        raise cv.Invalid("ac_uart_id and wifi_uart_id must reference different UARTs")
     if config[CONF_WIFI_RESERVED_SLOTS] >= config[CONF_QUEUE_CAPACITY]:
         raise cv.Invalid("wifi_reserved_slots must be smaller than queue_capacity")
     if _milliseconds(config[CONF_FRAME_TIMEOUT]) <= _milliseconds(config[CONF_INTER_BYTE_TIMEOUT]):
@@ -248,14 +254,18 @@ def _validate_hub(config):
         raise cv.Invalid("filters require an explicitly configured protocol adapter")
     if CONF_CAPTURE in config:
         capture = config[CONF_CAPTURE]
-        if capture[CONF_ENABLED] and CONF_UPLOAD not in capture:
-            raise cv.Invalid("capture.enabled requires capture.upload")
         if CONF_UPLOAD in capture:
             upload = capture[CONF_UPLOAD]
+            if upload[CONF_ENABLED] and CONF_URL not in upload:
+                raise cv.Invalid("capture.upload.enabled requires capture.upload.url")
             if _milliseconds(upload[CONF_RETRY_MAX]) < _milliseconds(upload[CONF_RETRY_INITIAL]):
                 raise cv.Invalid("retry_max must be greater than or equal to retry_initial")
-            if not upload[CONF_VERIFY_SSL]:
-                _LOGGER.warning("TLS certificate verification is disabled for capture upload")
+            if upload[CONF_ENABLED]:
+                scheme = urlparse(upload[CONF_URL]).scheme.lower()
+                if scheme == "http":
+                    _LOGGER.warning("Capture upload over HTTP is unencrypted")
+                elif not upload[CONF_VERIFY_SSL]:
+                    _LOGGER.warning("TLS certificate verification is disabled for capture upload")
     ids = [item[CONF_ID] for item in config.get(CONF_FILTERS, [])]
     if len(ids) != len(set(ids)):
         raise cv.Invalid("filter IDs must be unique")
@@ -271,7 +281,7 @@ CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(UartProxy),
-            cv.Required(CONF_AIR_UART_ID): cv.use_id(uart.UARTComponent),
+            cv.Required(CONF_AC_UART_ID): cv.use_id(uart.UARTComponent),
             cv.Required(CONF_WIFI_UART_ID): cv.use_id(uart.UARTComponent),
             cv.Optional(CONF_PROTOCOL): cv.enum(PROTOCOLS, lower=True),
             cv.Optional(CONF_QUEUE_CAPACITY, default=8): cv.int_range(min=2, max=16),
@@ -330,7 +340,7 @@ def _final_validate(config):
     # final validation 可以看到 logger 与全部 uart:，用于捕获跨组件硬件冲突。
     if CORE.data[KEY_ESP32][KEY_VARIANT] != VARIANT_ESP32C3:
         raise cv.Invalid("uart_proxy requires an ESP32-C3 target")
-    _validate_uart_bus(CONF_AIR_UART_ID)(config)
+    _validate_uart_bus(CONF_AC_UART_ID)(config)
     _validate_uart_bus(CONF_WIFI_UART_ID)(config)
 
     root_config = fv.full_config.get().get_config_for_path([])
@@ -349,7 +359,7 @@ def _final_validate(config):
                 )
 
     pin_owners = {}
-    for bus_key in (CONF_AIR_UART_ID, CONF_WIFI_UART_ID):
+    for bus_key in (CONF_AC_UART_ID, CONF_WIFI_UART_ID):
         path = fv.full_config.get().get_path_for_id(config[bus_key])[:-1]
         bus = fv.full_config.get().get_config_for_path(path)
         for role in ("tx_pin", "rx_pin"):
@@ -385,9 +395,9 @@ async def to_code(config):
     """把校验通过的 YAML 映射为无歧义的 C++ setter 调用。"""
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
-    air_uart = await cg.get_variable(config[CONF_AIR_UART_ID])
+    ac_uart = await cg.get_variable(config[CONF_AC_UART_ID])
     wifi_uart = await cg.get_variable(config[CONF_WIFI_UART_ID])
-    cg.add(var.set_air_uart(air_uart))
+    cg.add(var.set_ac_uart(ac_uart))
     cg.add(var.set_wifi_uart(wifi_uart))
 
     if CONF_PROTOCOL in config:
@@ -439,20 +449,23 @@ async def to_code(config):
     capture = config.get(CONF_CAPTURE)
     if capture is not None:
         cg.add(var.set_capture_enabled(capture[CONF_ENABLED]))
+        cg.add(var.set_capture_log_enabled(capture[CONF_LOG]))
         cg.add(var.set_capture_session_label(capture[CONF_SESSION_LABEL]))
         if CONF_UPLOAD in capture:
             upload = capture[CONF_UPLOAD]
-            cg.add(var.set_capture_batch_records(upload[CONF_BATCH_RECORDS]))
-            cg.add(var.set_capture_url(upload[CONF_URL]))
-            cg.add(var.set_capture_verify_ssl(upload[CONF_VERIFY_SSL]))
-            cg.add(var.set_capture_connect_timeout(_milliseconds(upload[CONF_CONNECT_TIMEOUT])))
-            cg.add(var.set_capture_request_timeout(_milliseconds(upload[CONF_REQUEST_TIMEOUT])))
-            cg.add(
-                var.set_capture_retry(
-                    upload[CONF_MAX_ATTEMPTS],
-                    _milliseconds(upload[CONF_RETRY_INITIAL]),
-                    _milliseconds(upload[CONF_RETRY_MAX]),
+            cg.add(var.set_capture_upload_enabled(upload[CONF_ENABLED]))
+            if upload[CONF_ENABLED]:
+                cg.add(var.set_capture_batch_records(upload[CONF_BATCH_RECORDS]))
+                cg.add(var.set_capture_url(upload[CONF_URL]))
+                cg.add(var.set_capture_verify_ssl(upload[CONF_VERIFY_SSL]))
+                cg.add(var.set_capture_connect_timeout(_milliseconds(upload[CONF_CONNECT_TIMEOUT])))
+                cg.add(var.set_capture_request_timeout(_milliseconds(upload[CONF_REQUEST_TIMEOUT])))
+                cg.add(
+                    var.set_capture_retry(
+                        upload[CONF_MAX_ATTEMPTS],
+                        _milliseconds(upload[CONF_RETRY_INITIAL]),
+                        _milliseconds(upload[CONF_RETRY_MAX]),
+                    )
                 )
-            )
-            for name, value in upload[CONF_HEADERS].items():
-                cg.add(var.add_capture_header(name, value))
+                for name, value in upload[CONF_HEADERS].items():
+                    cg.add(var.add_capture_header(name, value))

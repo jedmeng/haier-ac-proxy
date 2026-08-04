@@ -14,18 +14,16 @@ logger:
   level: INFO
 
 wifi:
-  ssid: "replace-me"
-  password: "replace-me-12345678"
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
 
 ota:
   - platform: esphome
-    password: "replace-me-ota-password"
-
-api:
+    password: !secret ota_password
 
 uart:
   # 首批 PCB：TX1 接 GPIO1，RX1 接 GPIO2，经 U3/U2 连接 UART_AC。
-  - id: air_uart
+  - id: ac_uart
     tx_pin: GPIO1
     rx_pin: GPIO2
     baud_rate: 9600

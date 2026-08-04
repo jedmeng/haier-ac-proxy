@@ -44,8 +44,8 @@ Behavior:
 - `Queue High Water Mark`
 - `WiFi RX Bytes`
 - `WiFi TX Bytes`
-- `Air RX Bytes`
-- `Air TX Bytes`
+- `AC RX Bytes`
+- `AC TX Bytes`
 - `Valid Frames`
 - `Frame Errors`
 - `FIFO Overflows`

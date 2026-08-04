@@ -19,14 +19,14 @@ def pytest_addoption(parser):
 @pytest.fixture(scope="session")
 def hil_ports(request):
     wifi_port = os.getenv("HIL_WIFI_PORT")
-    air_port = os.getenv("HIL_AIR_PORT")
-    if not wifi_port or not air_port:
-        pytest.skip("set HIL_WIFI_PORT and HIL_AIR_PORT to run hardware tests")
+    ac_port = os.getenv("HIL_AC_PORT")
+    if not wifi_port or not ac_port:
+        pytest.skip("set HIL_WIFI_PORT and HIL_AC_PORT to run hardware tests")
     timeout = request.config.getoption("--hil-timeout")
     with (
         serial.Serial(wifi_port, 9600, timeout=timeout) as wifi,
-        serial.Serial(air_port, 9600, timeout=timeout) as air,
+        serial.Serial(ac_port, 9600, timeout=timeout) as ac,
     ):
         wifi.reset_input_buffer()
-        air.reset_input_buffer()
-        yield wifi, air
+        ac.reset_input_buffer()
+        yield wifi, ac

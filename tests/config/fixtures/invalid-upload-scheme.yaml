@@ -1,0 +1,37 @@
+esphome:
+  name: config-invalid-upload-scheme
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+uart:
+  - id: ac_uart
+    tx_pin: GPIO4
+    rx_pin: GPIO5
+    baud_rate: 9600
+    rx_buffer_size: 512
+
+  - id: factory_wifi_uart
+    tx_pin: GPIO6
+    rx_pin: GPIO7
+    baud_rate: 9600
+    rx_buffer_size: 512
+
+uart_proxy:
+  id: proxy
+  ac_uart_id: ac_uart
+  wifi_uart_id: factory_wifi_uart
+  capture:
+    enabled: true
+    upload:
+      url: ftp://capture.example.invalid/v2/uart-exchanges

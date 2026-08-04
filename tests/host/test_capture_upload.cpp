@@ -32,7 +32,7 @@ void test_capture_json_contains_contract_fields() {
   TEST_ASSERT_NOT_NULL(std::strstr(serializer.data(), "\"session_label\":\"first-capture\""));
   TEST_ASSERT_NOT_NULL(std::strstr(serializer.data(), "\"initiator\":\"wifi_module\""));
   TEST_ASSERT_NOT_NULL(std::strstr(serializer.data(), "\"role\":\"request\""));
-  TEST_ASSERT_NOT_NULL(std::strstr(serializer.data(), "\"direction\":\"wifi_to_air\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(serializer.data(), "\"direction\":\"wifi_to_ac\""));
   TEST_ASSERT_NOT_NULL(std::strstr(serializer.data(), "\"exchange_sequence\":7"));
   TEST_ASSERT_NOT_NULL(std::strstr(serializer.data(), "\"data_base64\":\"/wA=\""));
   TEST_ASSERT_NOT_NULL(std::strstr(serializer.data(), "\"payload_sha256\":\""));

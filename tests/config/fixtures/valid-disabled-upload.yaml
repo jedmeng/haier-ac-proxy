@@ -1,0 +1,15 @@
+packages:
+  common: !include common.yaml
+
+esphome:
+  name: config-valid-disabled-upload
+
+uart_proxy:
+  id: proxy
+  ac_uart_id: ac_uart
+  wifi_uart_id: factory_wifi_uart
+  capture:
+    enabled: true
+    log: true
+    upload:
+      enabled: false

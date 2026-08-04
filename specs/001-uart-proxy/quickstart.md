@@ -38,8 +38,8 @@ Version: 2026.7.1
 首次连接国内机型时使用不配置协议、拦截器和 climate 的抓包示例：
 
 ```bash
-uv run esphome config examples/esp32-c3-capture-only.yaml
-uv run esphome compile examples/esp32-c3-capture-only.yaml
+uv run esphome config configs/esp32-c3-capture-only.yaml
+uv run esphome compile configs/esp32-c3-capture-only.yaml
 ```
 
 该配置启用透明中继和抓包，不创建协议适配器、拦截器或 HA climate。把示例 HTTPS URL
@@ -62,8 +62,8 @@ uv run esphome compile examples/esp32-c3-capture-only.yaml
 离线确认协议后配置对应 adapter、filters 和 climate，同时保持抓包开启。例如 hOn：
 
 ```bash
-uv run esphome config examples/esp32-c3-hon-with-capture.yaml
-uv run esphome compile examples/esp32-c3-hon-with-capture.yaml
+uv run esphome config configs/esp32-c3-hon-with-capture.yaml
+uv run esphome compile configs/esp32-c3-hon-with-capture.yaml
 ```
 
 这一阶段用于观察真实拦截、HA 旁路事务、响应归属和原厂 App 共存情况。抓包固定记录实际
@@ -75,8 +75,8 @@ uv run esphome compile examples/esp32-c3-hon-with-capture.yaml
 观察稳定后只关闭抓包，保留 adapter、filters 和 climate：
 
 ```bash
-uv run esphome config examples/esp32-c3-hon-normal.yaml
-uv run esphome compile examples/esp32-c3-hon-normal.yaml
+uv run esphome config configs/esp32-c3-hon-normal.yaml
+uv run esphome compile configs/esp32-c3-hon-normal.yaml
 ```
 
 Stage 2 与 Stage 3 对相同输入必须产生相同 UART、拦截器和 HA 结果。
@@ -84,7 +84,7 @@ Stage 2 与 Stage 3 对相同输入必须产生相同 UART、拦截器和 HA 结
 SmartAir2 配置也必须通过：
 
 ```bash
-uv run esphome config examples/esp32-c3-smartair2.yaml
+uv run esphome config configs/esp32-c3-smartair2.yaml
 ```
 
 Run negative schema tests:
@@ -122,8 +122,8 @@ All tests must pass with heap-allocation assertions enabled for steady-state rec
 
 ```text
 ESP32-C3 / level shifter       Air conditioner
-GPIO1 (air UART TX)   ────────> RX_AC
-GPIO2 (air UART RX)   <──────── TX_AC
+GPIO1 (AC UART TX)   ────────> RX_AC
+GPIO2 (AC UART RX)   <──────── TX_AC
 GND                    ─────── GND
 
 ESP32-C3 / level shifter       Original WiFi module
@@ -144,7 +144,7 @@ Hardware logger ────────────── Disabled because GPIO
 
 ```bash
 HIL_WIFI_PORT=/dev/tty.usbserial-wifi \
-HIL_AIR_PORT=/dev/tty.usbserial-air \
+HIL_AC_PORT=/dev/tty.usbserial-air \
 uv run pytest tests/hil -m hil -q
 ```
 

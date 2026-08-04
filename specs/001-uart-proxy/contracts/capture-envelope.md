@@ -1,6 +1,6 @@
 # Contract: Capture Upload Envelope
 
-本契约定义设备通过用户配置的 HTTPS URL 上报请求/响应记录的格式。项目只实现发送端，
+本契约定义设备通过用户配置的 HTTP(S) URL 上报请求/响应记录的格式。项目只实现发送端，
 不实现服务端收集、存储和协议分析。
 
 ## Batch shape
@@ -20,7 +20,7 @@
       "sequence": 41,
       "initiator": "wifi_module",
       "role": "request",
-      "direction": "wifi_to_air",
+      "direction": "wifi_to_ac",
       "monotonic_us": 18348122,
       "duration_us": 0,
       "data_base64": "qrsQAw==",
@@ -34,7 +34,7 @@
       "sequence": 42,
       "initiator": "wifi_module",
       "role": "response",
-      "direction": "air_to_wifi",
+      "direction": "ac_to_wifi",
       "monotonic_us": 18379201,
       "duration_us": 0,
       "data_base64": "qrsQBA==",
@@ -55,8 +55,8 @@
 
 | `initiator` | `role=request` 方向 | `role=response` 方向 |
 |---|---|---|
-| `wifi_module` | `wifi_to_air` | `air_to_wifi` |
-| `air_conditioner` | `air_to_wifi` | `wifi_to_air` |
+| `wifi_module` | `wifi_to_ac` | `ac_to_wifi` |
+| `air_conditioner` | `ac_to_wifi` | `wifi_to_ac` |
 
 方向由 `initiator` 和 `role` 唯一推导。服务端应拒绝与上表不一致的组合。
 
@@ -71,7 +71,7 @@
 | sequence range | 1–8 条记录，严格递增；允许通过 `dropped_before` 表示 gap |
 | `initiator` | 仅 `wifi_module` / `air_conditioner` |
 | `role` | 仅 `request` / `response` |
-| `direction` | 仅 `wifi_to_air` / `air_to_wifi`，并与 initiator/role 一致 |
+| `direction` | 仅 `wifi_to_ac` / `ac_to_wifi`，并与 initiator/role 一致 |
 | `monotonic_us` | boot 内单调，不等同墙钟时间 |
 | `data_base64` | 解码后 1–128 个实际跨代理传输的 wire bytes |
 | `dropped_before` | 非负；大于零表示此记录前设备侧证据不完整 |

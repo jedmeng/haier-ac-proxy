@@ -29,8 +29,8 @@
 
 - ESPHome YAML 校验和代码生成入口：`components/uart_proxy/__init__.py`
 - 运行时总控：`components/uart_proxy/uart_proxy.h/.cpp`
-- 当前 PCB 公共配置：`examples/common-esp32-c3.yaml`
-- 首次透明抓包配置：`examples/esp32-c3-capture-only.yaml`
+- 当前 PCB 公共配置：`configs/common-esp32-c3.yaml`
+- 首次透明抓包配置：`configs/esp32-c3-capture-only.yaml`
 - 完整字段约束：`specs/001-uart-proxy/contracts/configuration-schema.md`
 - 抓包上报契约：`specs/001-uart-proxy/contracts/capture-envelope.md`
 

@@ -22,10 +22,10 @@ class DomesticAdapter final : public ProtocolAdapter {
   const char *key_name() const override;
 
   void observe_wifi_frame(const ParsedFrame &frame) override;
-  void observe_air_frame(const ParsedFrame &frame) override;
+  void observe_ac_frame(const ParsedFrame &frame) override;
 
-  ResponseDisposition classify_air_frame(
-      const ParsedFrame &air_frame,
+  ResponseDisposition classify_ac_frame(
+      const ParsedFrame &ac_frame,
       const ActiveTransactionView *active) const override;
 
   CommandResult build_climate_transaction(
@@ -46,7 +46,7 @@ class DomesticAdapter final : public ProtocolAdapter {
 
 观察原 WiFi 发出的有效帧。可用于保存请求模板、设备能力或序号，但不能发送数据。
 
-### observe_air_frame
+### observe_ac_frame
 
 观察空调发出的有效帧，并更新 `ClimateStateSnapshot`。只有状态证据充分时才把
 `snapshot.ready` 置为 true。
@@ -56,7 +56,7 @@ class DomesticAdapter final : public ProtocolAdapter {
 返回请求是否等待响应、预期响应类型和关联键。默认实现适合 hOn/SmartAir2 的常见
 request/response 形式，新协议可覆盖。
 
-### classify_air_frame
+### classify_ac_frame
 
 必须保守判断空调帧属于：
 
