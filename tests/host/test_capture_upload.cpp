@@ -46,9 +46,9 @@ void test_http_status_policy() {
                         static_cast<int>(CaptureJsonSerializer::classify_http_result(429, false)));
   TEST_ASSERT_EQUAL_INT(static_cast<int>(HttpBatchResult::RETRYABLE),
                         static_cast<int>(CaptureJsonSerializer::classify_http_result(0, true)));
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(HttpBatchResult::PERMANENT_FAILURE),
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(HttpBatchResult::SLOW_RETRY),
                         static_cast<int>(CaptureJsonSerializer::classify_http_result(401, false)));
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(HttpBatchResult::PERMANENT_FAILURE),
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(HttpBatchResult::SLOW_RETRY),
                         static_cast<int>(CaptureJsonSerializer::classify_http_result(302, false)));
 }
 

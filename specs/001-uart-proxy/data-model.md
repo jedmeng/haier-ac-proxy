@@ -325,7 +325,8 @@ Rules:
 3. ring 满时移除最旧记录，把 `removed.dropped_before + 1` 累加到新的队首后再写入最新
    记录，使 gap 标记停留在实际缺口之后的第一条保留记录。
 4. 如果移除后暂时没有队首，则把丢失数放入 `pending_dropped`，由下一条记录吸收。
-5. 活动 batch 永不被生产者覆盖；HTTP 2xx 后清空 batch，失败则有界重试或暂停 uploader。
+5. 活动 batch 永不被生产者覆盖；HTTP 2xx 后清空 batch，其他所有结果都按有上限的退避
+   持续重试，服务器恢复后自动继续。
 6. 重启清空 RAM 队列和 batch buffer；新 boot/session ID 防止主机错误拼接。
 
 ## 14. `UploadBatch`
@@ -345,9 +346,11 @@ Rules:
 HTTP result:
 
 - 任意 `2xx`：本次 POST 成功，设备可释放活动 batch。
-- 网络错误、`408`、`425`、`429`、任意 `5xx`：保留相同 batch ID 和 payload，有界重试。
-- 其他 `4xx`：视为配置或认证永久错误，暂停 uploader 并记录状态。
-- `3xx`：默认不跟随重定向并视为永久错误，避免 token 被转发到未知 host。
+- 网络错误、`408`、`425`、`429`、任意 `5xx`：保留相同 batch ID 和 payload，按有上限的
+  指数退避持续重试，服务端恢复后自动继续。
+- 其他 `4xx`：保留相同 batch ID 和 payload，按 `retry_max` 周期持续探测。
+- `3xx`：不跟随重定向，保留相同 batch 并按 `retry_max` 周期持续探测，避免 token 被
+  转发到未知 host。
 - 响应 body 始终忽略，不进入任何设备状态机。
 
 `UploadBatchBuffer` 恰好一个、容量 8。它将网络生命周期与 capture ring 解耦，额外静态
@@ -362,7 +365,7 @@ HTTP result:
 | `configure()` | 校验 HTTP(S) URL、headers/secrets、TLS、超时、批大小和退避 |
 | `ready()` | 非阻塞返回当前能否接受 batch |
 | `submit(batch)` | 在低优先级 worker 启动 HTTP(S) POST，不持有可变 UART buffer |
-| `poll()` | 返回 PENDING/SUCCEEDED/RETRYABLE/PERMANENT_FAILURE |
+| `poll()` | 返回 PENDING/SUCCEEDED/RETRYABLE/SLOW_RETRY |
 | `cancel()` | 停止网络事务，不改变抓包会话 |
 | `diagnostics()` | 只暴露状态和计数，不回显 secret |
 

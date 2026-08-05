@@ -66,7 +66,6 @@ class CaptureManager {
   void start(uint64_t device_id, uint64_t boot_id, uint64_t session_id);
   void stop();
   bool active() const { return session_.active; }
-  bool paused() const { return upload_paused_; }
 
   void record(CaptureInitiator initiator, CaptureRole role, CaptureOrigin origin, ByteSpan data,
               uint64_t monotonic_us, uint32_t duration_us = 0, uint32_t exchange_sequence = 0,
@@ -74,10 +73,13 @@ class CaptureManager {
   void loop(CaptureUploader &uploader, uint32_t now_ms);
 
   size_t queue_size() const { return ring_.size(); }
+  bool upload_pending() const {
+    return request_in_flight_ || !active_batch_.empty() || !ring_.empty();
+  }
   const CaptureSession &session() const { return session_; }
 
  private:
-  // 指数退避有 retry_max_ms_ 上限，避免网络故障时频繁抢占系统资源。
+  // 指数退避有 retry_max_ms_ 上限；达到 max_attempts_ 后按上限周期持续探测。
   uint32_t retry_delay_ms_(uint8_t attempt) const;
   void log_record_(const CaptureRecord &record, uint32_t now_ms);
   void log_event_(const CaptureLogEvent &event);
@@ -96,7 +98,6 @@ class CaptureManager {
   uint32_t retry_max_ms_{60000};
   uint32_t next_attempt_ms_{0};
   bool request_in_flight_{false};
-  bool upload_paused_{false};
   bool log_enabled_{false};
   bool upload_enabled_{false};
   CaptureLogMode log_mode_{CaptureLogMode::FULL};

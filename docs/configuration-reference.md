@@ -455,7 +455,7 @@ upload:
 | `batch_records` | 否 | 整数 | `8` | 1–8 | 每个 HTTP 请求最多携带的抓包记录数 |
 | `retry_initial` | 否 | 时间 | `1s` | 1–60s | 可重试失败后的首次等待时间 |
 | `retry_max` | 否 | 时间 | `60s` | 1–300s，且不得小于 `retry_initial` | 指数退避等待时间上限 |
-| `max_attempts` | 否 | 整数 | `5` | 1–20 | 同一批次最大尝试次数；耗尽后暂停上传 |
+| `max_attempts` | 否 | 整数 | `5` | 1–20 | 快速退避尝试次数；达到后按 `retry_max` 周期持续探测 |
 
 Header 名称去除首尾空白并按大小写不敏感检查，名称不能为空或重复。以下字段由组件管理，
 禁止用户覆盖：
@@ -464,8 +464,10 @@ Header 名称去除首尾空白并按大小写不敏感检查，名称不能为�
 - `Content-Length`
 - `Content-Type`
 
-接口固定接收 JSON，schema 版本为 2。2xx 表示成功；网络错误以及 408、425、429、5xx
-会重试；其他 4xx 和 3xx 会暂停上传。服务端响应 body 不会被解析，也不能反向控制设备。
+接口固定接收 JSON，schema 版本为 2。2xx 表示成功；任何网络错误或非 2xx 响应都保留同一
+批次继续重试。网络错误以及 408、425、429、5xx 先指数退避；其他 3xx/4xx 直接降到
+`retry_max` 频率持续探测。服务器恢复后自动继续上传。服务端响应 body 不会被解析，也不能
+反向控制设备。
 使用 HTTP 时抓包内容和认证 header 均为明文，配置校验会给出安全警告；跨越不可信网络时
 应使用 HTTPS 并保持 `verify_ssl: true`。
 
@@ -563,14 +565,14 @@ text_sensor:
 
 | 指标键 | 典型值 | 含义 |
 |---|---|---|
-| `proxy_state` | `transparent`、`frame_proxy`、`wifi_transaction`、`ha_transaction`、`capture_upload_paused` | 代理当前总体状态 |
+| `proxy_state` | `transparent`、`frame_proxy`、`wifi_transaction`、`ha_transaction` | 代理当前总体状态 |
 | `active_transaction_origin` | `none`、`wifi`、`home_assistant`、`raw_passthrough` | 当前占用空调链路的事务来源 |
 | `protocol_adapter` | `none`、`hon`、`smartair2` | 当前编译选择的协议适配器 |
 | `climate_readiness` | `ready`、`not_ready` | HA 空调状态是否具备足够可信度 |
 | `last_error` | 数字字符串 | 最近一次内部错误码；`0` 表示尚无已记录错误 |
 | `last_reset_reason` | `not_recorded` | 固定诊断输出；硬件复位原因不属于该指标的采集范围 |
 | `capture_session` | `inactive` 或 16 位十六进制会话 ID | 当前抓包会话标识 |
-| `capture_upload_state` | `disabled`、`idle`、`queued`、`paused` | 抓包上传器状态 |
+| `capture_upload_state` | `disabled`、`idle`、`queued` | 抓包上传器状态 |
 
 文本诊断也按 `diagnostic_update_interval` 刷新，并接受 ESPHome 标准 text sensor 的
 `name`、`id` 等属性。

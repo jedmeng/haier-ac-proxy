@@ -419,8 +419,6 @@ uint64_t UartProxy::monotonic_us_() const {
 
 const char *UartProxy::proxy_state() const {
   // 该文本用于诊断展示，不参与任何业务判断。
-  if (capture_enabled_ && capture_manager_.paused())
-    return "capture_upload_paused";
   if (has_active_)
     return active_.origin == TransactionOrigin::HOME_ASSISTANT ? "ha_transaction" : "wifi_transaction";
   return adapter_ == nullptr ? "transparent" : "frame_proxy";
@@ -443,9 +441,7 @@ const char *UartProxy::active_origin() const {
 const char *UartProxy::capture_upload_state() const {
   if (!capture_enabled_ || !capture_upload_enabled_)
     return "disabled";
-  if (capture_manager_.paused())
-    return "paused";
-  return capture_manager_.queue_size() == 0 ? "idle" : "queued";
+  return capture_manager_.upload_pending() ? "queued" : "idle";
 }
 
 float UartProxy::diagnostic_value(DiagnosticMetric metric) const {

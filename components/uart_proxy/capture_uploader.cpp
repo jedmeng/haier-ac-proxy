@@ -241,7 +241,7 @@ bool CaptureJsonSerializer::serialize(const UploadBatch &batch) {
 }
 
 HttpBatchResult CaptureJsonSerializer::classify_http_result(int status_code, bool transport_error) {
-  // 只重试通常具有瞬态性质的错误；其他 3xx/4xx 多为配置问题，继续重试没有意义。
+  // 所有失败都会重试；通常可恢复的状态使用指数退避，其他 3xx/4xx 降为最低频率探测。
   if (transport_error || status_code <= 0)
     return HttpBatchResult::RETRYABLE;
   if (status_code >= 200 && status_code <= 299)
@@ -249,7 +249,7 @@ HttpBatchResult CaptureJsonSerializer::classify_http_result(int status_code, boo
   if (status_code == 408 || status_code == 425 || status_code == 429 ||
       (status_code >= 500 && status_code <= 599))
     return HttpBatchResult::RETRYABLE;
-  return HttpBatchResult::PERMANENT_FAILURE;
+  return HttpBatchResult::SLOW_RETRY;
 }
 
 }  // namespace esphome::uart_proxy

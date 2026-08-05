@@ -8,7 +8,7 @@
 
 namespace esphome::uart_proxy {
 
-enum class HttpBatchResult : uint8_t { SUCCEEDED, RETRYABLE, PERMANENT_FAILURE };
+enum class HttpBatchResult : uint8_t { SUCCEEDED, RETRYABLE, SLOW_RETRY };
 
 class CaptureJsonSerializer {
  public:

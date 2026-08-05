@@ -194,8 +194,9 @@ flowchart TD
     Post --> Result{"结果"}
     Result -->|2xx| Release["释放批次，处理下一批"]
     Result -->|网络/408/425/429/5xx| Retry["指数退避，重发同一批次"]
-    Result -->|其他状态或超限| Pause["暂停上传；UART 继续工作"]
+    Result -->|其他 3xx/4xx| Probe["最大退避间隔，重发同一批次"]
     Retry --> Post
+    Probe --> Post
 ```
 
 服务端应使用 `batch_id` 或 `payload_sha256` 去重，并根据 `sequence`、`exchange_sequence`

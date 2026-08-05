@@ -137,7 +137,7 @@ YAML 预留配置暴露；仅日志模式不写入上传环。
 | `batch_records` | no | 8 | 1–8 |
 | `retry_initial` | no | 1 s | 1–60 s |
 | `retry_max` | no | 60 s | retry initial–300 s |
-| `max_attempts` | no | 5 | 1–20；耗尽后暂停至下一抓包会话/重启 |
+| `max_attempts` | no | 5 | 1–20；达到后按 `retry_max` 周期持续探测，成功后自动恢复 |
 
 固件固定发送 `Content-Type: application/json`，并可附加 schema、device、session、batch ID
 headers；用户不得覆盖 `Host`、`Content-Length` 或 `Content-Type`。响应 body 不读取或解析。

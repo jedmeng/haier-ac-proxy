@@ -81,29 +81,137 @@ void test_capture_manager_retries_identical_batch_then_releases_it() {
   TEST_ASSERT_EQUAL_UINT64(1, diagnostics.upload_succeeded);
   TEST_ASSERT_EQUAL_UINT64(1, diagnostics.upload_retries);
   TEST_ASSERT_EQUAL_UINT32(0, manager.queue_size());
-  TEST_ASSERT_FALSE(manager.paused());
 }
 
-void test_capture_manager_pauses_on_permanent_failure_without_blocking_capture() {
+void test_capture_manager_keeps_probing_after_retry_limit_and_recovers() {
   Diagnostics diagnostics;
   CaptureManager manager;
   FakeUploader uploader;
   manager.set_diagnostics(&diagnostics);
   manager.set_upload_enabled(true);
+  manager.configure_retry(2, 10, 100);
+  manager.start(1, 2, 3);
+
+  const std::array<uint8_t, 1> byte{0x42};
+  manager.record(CaptureInitiator::WIFI_MODULE, CaptureRole::REQUEST, CaptureOrigin::RELAY,
+                 {byte.data(), byte.size()}, 100, 0, 1);
+  manager.loop(uploader, 0);
+  TEST_ASSERT_EQUAL_INT(1, uploader.submit_count_);
+
+  uploader.finish(HttpBatchResult::RETRYABLE, 0);
+  manager.loop(uploader, 1);
+  manager.record(CaptureInitiator::AIR_CONDITIONER, CaptureRole::RESPONSE, CaptureOrigin::RELAY,
+                 {byte.data(), byte.size()}, 200, 0, 1);
+  manager.loop(uploader, 11);
+  TEST_ASSERT_EQUAL_INT(2, uploader.submit_count_);
+
+  // 快速尝试次数耗尽后不暂停；改为按 retry_max 周期持续探测。
+  uploader.finish(HttpBatchResult::RETRYABLE, 0);
+  manager.loop(uploader, 12);
+  manager.loop(uploader, 111);
+  TEST_ASSERT_EQUAL_INT(2, uploader.submit_count_);
+  manager.loop(uploader, 112);
+  TEST_ASSERT_EQUAL_INT(3, uploader.submit_count_);
+  TEST_ASSERT_EQUAL_UINT64(1, uploader.submitted_.first_sequence);
+
+  // 服务器仍离线时继续保持同一批次；恢复后成功释放并继续消费队列。
+  uploader.finish(HttpBatchResult::RETRYABLE, 503);
+  manager.loop(uploader, 113);
+  manager.loop(uploader, 213);
+  TEST_ASSERT_EQUAL_INT(4, uploader.submit_count_);
+  TEST_ASSERT_EQUAL_UINT64(1, uploader.submitted_.first_sequence);
+
+  uploader.finish(HttpBatchResult::SUCCEEDED, 204);
+  manager.loop(uploader, 214);
+  TEST_ASSERT_EQUAL_INT(5, uploader.submit_count_);
+  TEST_ASSERT_EQUAL_UINT64(2, uploader.submitted_.first_sequence);
+  TEST_ASSERT_EQUAL_UINT64(1, diagnostics.upload_succeeded);
+  TEST_ASSERT_EQUAL_UINT64(3, diagnostics.upload_retries);
+
+  uploader.finish(HttpBatchResult::SUCCEEDED, 204);
+  manager.loop(uploader, 215);
+  TEST_ASSERT_EQUAL_UINT64(2, diagnostics.upload_succeeded);
+  TEST_ASSERT_EQUAL_UINT32(0, manager.queue_size());
+}
+
+void test_capture_manager_recovers_when_server_goes_offline_after_success() {
+  Diagnostics diagnostics;
+  CaptureManager manager;
+  FakeUploader uploader;
+  manager.set_diagnostics(&diagnostics);
+  manager.set_upload_enabled(true);
+  manager.configure_retry(1, 10, 50);
+  manager.start(1, 2, 3);
+
+  const std::array<uint8_t, 1> byte{0x5A};
+  manager.record(CaptureInitiator::WIFI_MODULE, CaptureRole::REQUEST, CaptureOrigin::RELAY,
+                 {byte.data(), byte.size()}, 100, 0, 1);
+  manager.loop(uploader, 0);
+  uploader.finish(HttpBatchResult::SUCCEEDED, 204);
+  manager.loop(uploader, 1);
+  TEST_ASSERT_EQUAL_UINT64(1, diagnostics.upload_succeeded);
+
+  manager.record(CaptureInitiator::WIFI_MODULE, CaptureRole::REQUEST, CaptureOrigin::RELAY,
+                 {byte.data(), byte.size()}, 200, 0, 2);
+  manager.loop(uploader, 2);
+  TEST_ASSERT_EQUAL_INT(2, uploader.submit_count_);
+  uploader.finish(HttpBatchResult::RETRYABLE, 0);
+  manager.loop(uploader, 3);
+
+  manager.loop(uploader, 52);
+  TEST_ASSERT_EQUAL_INT(2, uploader.submit_count_);
+  manager.loop(uploader, 53);
+  TEST_ASSERT_EQUAL_INT(3, uploader.submit_count_);
+  TEST_ASSERT_EQUAL_UINT64(2, uploader.submitted_.first_sequence);
+
+  uploader.finish(HttpBatchResult::SUCCEEDED, 204);
+  manager.loop(uploader, 54);
+  TEST_ASSERT_EQUAL_UINT64(2, diagnostics.upload_succeeded);
+}
+
+void test_capture_manager_slow_probes_after_3xx_4xx_and_recovers() {
+  Diagnostics diagnostics;
+  CaptureManager manager;
+  FakeUploader uploader;
+  manager.set_diagnostics(&diagnostics);
+  manager.set_upload_enabled(true);
+  manager.configure_retry(2, 10, 100);
   manager.start(7, 8, 9);
 
   const std::array<uint8_t, 1> byte{0xFF};
   manager.record(CaptureInitiator::WIFI_MODULE, CaptureRole::RESPONSE, CaptureOrigin::RELAY,
                  {byte.data(), byte.size()}, 10, 0, 1);
   manager.loop(uploader, 0);
-  uploader.finish(HttpBatchResult::PERMANENT_FAILURE, 401);
+  uploader.finish(HttpBatchResult::SLOW_RETRY, 401);
   manager.loop(uploader, 1);
 
-  TEST_ASSERT_TRUE(manager.paused());
   TEST_ASSERT_EQUAL_UINT64(1, diagnostics.upload_failed);
+  TEST_ASSERT_EQUAL_UINT64(1, diagnostics.upload_retries);
   manager.record(CaptureInitiator::AIR_CONDITIONER, CaptureRole::REQUEST, CaptureOrigin::RELAY,
                  {byte.data(), byte.size()}, 20, 0, 2);
   TEST_ASSERT_EQUAL_UINT32(1, manager.queue_size());
+
+  manager.loop(uploader, 100);
+  TEST_ASSERT_EQUAL_INT(1, uploader.submit_count_);
+  manager.loop(uploader, 101);
+  TEST_ASSERT_EQUAL_INT(2, uploader.submit_count_);
+  TEST_ASSERT_EQUAL_UINT64(1, uploader.submitted_.first_sequence);
+
+  uploader.finish(HttpBatchResult::SLOW_RETRY, 404);
+  manager.loop(uploader, 102);
+  manager.loop(uploader, 202);
+  TEST_ASSERT_EQUAL_INT(3, uploader.submit_count_);
+
+  uploader.finish(HttpBatchResult::SUCCEEDED, 204);
+  manager.loop(uploader, 203);
+  TEST_ASSERT_EQUAL_INT(4, uploader.submit_count_);
+  TEST_ASSERT_EQUAL_UINT64(2, uploader.submitted_.first_sequence);
+
+  uploader.finish(HttpBatchResult::SUCCEEDED, 204);
+  manager.loop(uploader, 204);
+  TEST_ASSERT_EQUAL_UINT64(2, diagnostics.upload_succeeded);
+  TEST_ASSERT_EQUAL_UINT64(2, diagnostics.upload_failed);
+  TEST_ASSERT_EQUAL_UINT64(2, diagnostics.upload_retries);
 }
 
 void test_capture_manager_always_records_and_splits_large_transmission() {
@@ -262,7 +370,9 @@ void test_capture_log_full_and_compact_formats() {
 
 void run_capture_manager_tests() {
   RUN_TEST(test_capture_manager_retries_identical_batch_then_releases_it);
-  RUN_TEST(test_capture_manager_pauses_on_permanent_failure_without_blocking_capture);
+  RUN_TEST(test_capture_manager_keeps_probing_after_retry_limit_and_recovers);
+  RUN_TEST(test_capture_manager_recovers_when_server_goes_offline_after_success);
+  RUN_TEST(test_capture_manager_slow_probes_after_3xx_4xx_and_recovers);
   RUN_TEST(test_capture_manager_always_records_and_splits_large_transmission);
   RUN_TEST(test_capture_manager_honors_configured_batch_size);
   RUN_TEST(test_log_only_capture_does_not_fill_upload_queue);

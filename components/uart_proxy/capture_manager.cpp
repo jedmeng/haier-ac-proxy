@@ -183,7 +183,6 @@ void CaptureManager::start(uint64_t device_id, uint64_t boot_id, uint64_t sessio
   session_.active = true;
   next_attempt_ms_ = 0;
   request_in_flight_ = false;
-  upload_paused_ = false;
   wifi_to_ac_log_.reset();
   ac_to_wifi_log_.reset();
 }
@@ -261,7 +260,10 @@ void CaptureManager::log_event_(const CaptureLogEvent &event) {
 }
 
 uint32_t CaptureManager::retry_delay_ms_(uint8_t attempt) const {
-  // attempt 从 1 开始；第一次失败等待 initial，之后倍增到 max。
+  // attempt 从 1 开始；达到配置的快速尝试次数后仍持续恢复，但固定使用最大退避，
+  // 避免服务器长期离线时频繁唤醒网络栈。
+  if (attempt >= max_attempts_)
+    return retry_max_ms_;
   uint32_t delay = retry_initial_ms_;
   for (uint8_t i = 1; i < attempt && delay < retry_max_ms_; i++) {
     if (delay > retry_max_ms_ / 2U)
@@ -291,21 +293,27 @@ void CaptureManager::loop(CaptureUploader &uploader, uint32_t now_ms) {
         // 只有 2xx 成功才释放稳定批次；重试必须复用相同 batch_id 和 payload。
         active_batch_.clear();
         next_attempt_ms_ = 0;
-      } else if (result == HttpBatchResult::PERMANENT_FAILURE ||
-                 active_batch_.attempt >= max_attempts_) {
-        if (diagnostics_ != nullptr)
-          diagnostics_->upload_failed++;
-        // 暂停上传而不是阻塞/重启设备，UART 和新抓包记录仍可继续运行直至环溢出。
-        upload_paused_ = true;
       } else {
-        if (diagnostics_ != nullptr)
+        if (diagnostics_ != nullptr) {
           diagnostics_->upload_retries++;
-        next_attempt_ms_ = now_ms + retry_delay_ms_(active_batch_.attempt);
+          if (result == HttpBatchResult::SLOW_RETRY)
+            diagnostics_->upload_failed++;
+        }
+        if (result == HttpBatchResult::SLOW_RETRY) {
+          // 配置错误和其他 3xx/4xx 也不能永久停止上报。直接降到最低探测频率，
+          // 允许服务端配置、认证或路由修复后无需重启设备即可恢复。
+          active_batch_.attempt = max_attempts_;
+          next_attempt_ms_ = now_ms + retry_max_ms_;
+        } else {
+          // 连接失败和可恢复 HTTP 状态永不永久暂停。达到 max_attempts 后 attempt
+          // 保持饱和，后续按 retry_max 周期探测，服务器恢复即可继续发送相同批次。
+          next_attempt_ms_ = now_ms + retry_delay_ms_(active_batch_.attempt);
+        }
       }
     }
   }
 
-  if (!session_.active || upload_paused_ || request_in_flight_)
+  if (!session_.active || request_in_flight_)
     return;
   if (active_batch_.empty() && !ring_.move_to_batch(session_, active_batch_, batch_records_))
     return;
@@ -313,12 +321,14 @@ void CaptureManager::loop(CaptureUploader &uploader, uint32_t now_ms) {
     return;
   if (!uploader.ready())
     return;
-  active_batch_.attempt++;
+  const uint8_t previous_attempt = active_batch_.attempt;
+  if (active_batch_.attempt < max_attempts_)
+    active_batch_.attempt++;
   // submit 失败通常表示 uploader 状态变化，本次不计为实际尝试。
   if (uploader.submit(active_batch_))
     request_in_flight_ = true;
   else
-    active_batch_.attempt--;
+    active_batch_.attempt = previous_attempt;
 }
 
 }  // namespace esphome::uart_proxy
