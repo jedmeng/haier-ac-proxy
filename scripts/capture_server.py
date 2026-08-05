@@ -218,22 +218,19 @@ def frame_wire_length(data: bytes | bytearray) -> int | None:
     return None
 
 
-def parse_hon_status(payload: bytes) -> list[str]:
-    if len(payload) < 13:
-        return [f"状态数据过短（{len(payload)} 字节）"]
-
+def parse_hon_control(payload: bytes) -> list[str]:
+    if len(payload) < 12:
+        return [f"控制数据过短（{len(payload)} 字节）"]
     control = payload[2:12]
     power = bool(control[5] & 0x01)
     target = 16 + control[0] + (0.5 if control[4] & 0x04 else 0)
     mode = MODE_NAMES.get((control[2] >> 5) & 0x07, f"未知({(control[2] >> 5) & 7})")
     fan = FAN_NAMES.get(control[2] & 0x07, f"未知({control[2] & 7})")
-    current = payload[12] / 2
     result = [
         f"电源={'开机' if power else '关机'}",
         f"模式={mode}",
         f"目标温度={target:g}°C",
         f"风速={fan}",
-        f"室温={current:g}°C",
     ]
 
     enabled = []
@@ -250,6 +247,17 @@ def parse_hon_status(payload: bytes) -> list[str]:
             enabled.append(name)
     if enabled:
         result.append("功能=" + "/".join(enabled))
+    return result
+
+
+def parse_hon_status(payload: bytes) -> list[str]:
+    result = parse_hon_control(payload)
+    if len(payload) < 12:
+        return result
+    if len(payload) >= 13:
+        current = payload[12] / 2
+        # 室温紧跟目标控制参数，功能位和传感器说明排在其后。
+        result.insert(4, f"室温={current:g}°C")
 
     # The observed hOn status has 32 bytes after the subcommand. These sensor
     # positions are useful when present, but zero often means unsupported.
@@ -299,8 +307,7 @@ def describe_frame(frame: Frame) -> tuple[str | None, list[str]]:
                 return "设置空调电源", [f"电源={'开机' if payload[3] else '关机'}"]
             return "设置空调电源", ["命令数据长度不足"]
         if command == 0x6001:
-            details = parse_hon_status(b"\x6D\x01" + payload[2:])
-            return "设置 hOn 组合运行参数", details
+            return "设置 hOn 组合运行参数", parse_hon_control(payload)
 
     if frame.frame_type in (0x02, 0x06):
         if command == 0x6D01:

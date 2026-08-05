@@ -51,6 +51,21 @@ def test_decode_known_hon_status() -> None:
     assert "室温=32.5°C" in details
 
 
+def test_decode_hon_group_request_as_target_parameters() -> None:
+    payload = bytes.fromhex("600109000500000100000000")
+    wire = encode_frame(0x01, payload)
+    frame = capture_server.decode_frame(wire)
+    title, details = capture_server.describe_frame(frame)
+
+    assert title == "设置 hOn 组合运行参数"
+    assert details == [
+        "电源=开机",
+        "模式=自动",
+        "目标温度=25°C",
+        "风速=自动",
+    ]
+
+
 def make_record(
     sequence: int,
     exchange: int,
