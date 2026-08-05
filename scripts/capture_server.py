@@ -80,6 +80,44 @@ class PendingStream:
     last_monotonic_us: int | None = None
 
 
+@dataclass(frozen=True)
+class DisplayItem:
+    record: dict[str, Any]
+    frame: Frame | None = None
+    raw: bytes = b""
+    reason: str = ""
+
+
+@dataclass
+class PendingExchange:
+    device: str
+    session: str
+    sequence: int
+    initiator: str
+    items: list[DisplayItem]
+    evidence_lost: bool = False
+
+    @property
+    def has_response(self) -> bool:
+        return any(item.record.get("role") == "response" for item in self.items)
+
+    @property
+    def has_parsed_frame(self) -> bool:
+        return any(
+            item.frame is not None and describe_frame(item.frame)[0] is not None
+            for item in self.items
+        )
+
+    @property
+    def has_parsed_response(self) -> bool:
+        return any(
+            item.record.get("role") == "response"
+            and item.frame is not None
+            and describe_frame(item.frame)[0] is not None
+            for item in self.items
+        )
+
+
 def hex_bytes(data: bytes) -> str:
     return data.hex().upper()
 
@@ -333,6 +371,9 @@ class CapturePrinter:
     def __init__(self) -> None:
         self._seen_batches: set[str] = set()
         self._streams: dict[tuple[str, str, str], PendingStream] = {}
+        self._exchanges: dict[tuple[str, str, int], PendingExchange] = {}
+        self._current_exchanges: dict[tuple[str, str], int] = {}
+        self._announced_sessions: set[tuple[str, str]] = set()
 
     def process(self, raw_body: bytes) -> bool:
         try:
@@ -357,21 +398,32 @@ class CapturePrinter:
         device = str(document.get("device_id", "?"))
         session = str(document.get("session_id", "?"))
         label = document.get("session_label") or "-"
-        print(
-            f"\n[收到批次] device={device} session={session} "
-            f"label={label} batch={batch_id} records={len(records)}",
-            flush=True,
-        )
+        session_key = (device, session)
+        if session_key not in self._announced_sessions:
+            print(
+                f"\n[抓包会话] device={device} session={session} label={label}",
+                flush=True,
+            )
+            self._announced_sessions.add(session_key)
         for value in records:
             record, data = validate_record(value)
             self._feed_record(device, session, record, data)
 
+        self._finish_completed_exchange(device, session)
         self._seen_batches.add(batch_id)
         return True
+
+    def close(self) -> None:
+        for device, session in list(self._current_exchanges):
+            self._flush_exchange_streams(device, session)
+            self._finish_current_exchange(device, session)
 
     def _feed_record(
         self, device: str, session: str, record: dict[str, Any], data: bytes
     ) -> None:
+        record["_device"] = device
+        record["_session"] = session
+        self._select_exchange(device, session, record)
         direction = str(record["direction"])
         key = (device, session, direction)
         stream = self._streams.setdefault(key, PendingStream(bytearray()))
@@ -384,7 +436,9 @@ class CapturePrinter:
             and stream.last_monotonic_us is not None
             and timestamp - stream.last_monotonic_us > 20_000
         ):
-            self._print_raw(stream.first_record or record, bytes(stream.data), "帧间超时")
+            self._collect_raw(
+                stream.first_record or record, bytes(stream.data), "帧间超时"
+            )
             stream.data.clear()
             stream.first_record = None
 
@@ -393,6 +447,89 @@ class CapturePrinter:
         stream.data.extend(data)
         stream.last_monotonic_us = timestamp
         self._drain_stream(stream, record)
+
+        exchange = self._exchange_for(device, session, record)
+        if int(record.get("dropped_before", 0)) > 0:
+            exchange.evidence_lost = True
+
+        if int(record.get("flags", 0)) & (1 << 1):
+            self._flush_exchange_streams(device, session)
+            self._finish_current_exchange(device, session)
+
+    def _select_exchange(
+        self, device: str, session: str, record: dict[str, Any]
+    ) -> None:
+        session_key = (device, session)
+        sequence = int(record.get("exchange_sequence", 0))
+        current = self._current_exchanges.get(session_key)
+        if current is not None and int(record.get("dropped_before", 0)) > 0:
+            previous = self._exchanges.get((device, session, current))
+            if previous is not None:
+                previous.evidence_lost = True
+        if current is not None and current != sequence:
+            self._flush_exchange_streams(device, session)
+            self._finish_current_exchange(device, session)
+        self._current_exchanges[session_key] = sequence
+        self._exchange_for(device, session, record)
+
+    def _exchange_for(
+        self, device: str, session: str, record: dict[str, Any]
+    ) -> PendingExchange:
+        sequence = int(record.get("exchange_sequence", 0))
+        key = (device, session, sequence)
+        exchange = self._exchanges.get(key)
+        if exchange is None:
+            exchange = PendingExchange(
+                device=device,
+                session=session,
+                sequence=sequence,
+                initiator=str(record.get("initiator", "?")),
+                items=[],
+            )
+            self._exchanges[key] = exchange
+        return exchange
+
+    def _flush_exchange_streams(self, device: str, session: str) -> None:
+        for (stream_device, stream_session, _direction), stream in self._streams.items():
+            if (
+                stream_device != device
+                or stream_session != session
+                or not stream.data
+                or stream.first_record is None
+            ):
+                continue
+            self._collect_raw(
+                stream.first_record, bytes(stream.data), "帧间超时"
+            )
+            stream.data.clear()
+            stream.first_record = None
+
+    def _finish_completed_exchange(self, device: str, session: str) -> None:
+        session_key = (device, session)
+        sequence = self._current_exchanges.get(session_key)
+        if sequence is None:
+            return
+        exchange = self._exchanges.get((device, session, sequence))
+        if exchange is None or not exchange.has_response:
+            return
+        pending = any(
+            stream.data
+            and stream.first_record is not None
+            and int(stream.first_record.get("exchange_sequence", 0)) == sequence
+            for (stream_device, stream_session, _direction), stream in self._streams.items()
+            if stream_device == device and stream_session == session
+        )
+        if not pending:
+            self._finish_current_exchange(device, session)
+
+    def _finish_current_exchange(self, device: str, session: str) -> None:
+        session_key = (device, session)
+        sequence = self._current_exchanges.pop(session_key, None)
+        if sequence is None:
+            return
+        exchange = self._exchanges.pop((device, session, sequence), None)
+        if exchange is not None and exchange.items:
+            self._render_exchange(exchange)
 
     def _drain_stream(
         self, stream: PendingStream, current_record: dict[str, Any]
@@ -404,7 +541,7 @@ class CapturePrinter:
                     # A non-split record is a complete UART transmission, so
                     # it is safe to report it immediately as unknown raw data.
                     if not int(current_record.get("flags", 0)) & SPLIT_FLAG:
-                        self._print_raw(
+                        self._collect_raw(
                             stream.first_record or current_record,
                             bytes(stream.data),
                             "无法识别帧头",
@@ -414,7 +551,7 @@ class CapturePrinter:
                     return
                 raw = bytes(stream.data[:next_header])
                 del stream.data[:next_header]
-                self._print_raw(
+                self._collect_raw(
                     stream.first_record or current_record, raw, "帧前存在原始数据"
                 )
                 stream.first_record = current_record
@@ -426,7 +563,7 @@ class CapturePrinter:
             if length < 0:
                 raw = bytes(stream.data)
                 stream.data.clear()
-                self._print_raw(
+                self._collect_raw(
                     stream.first_record or current_record, raw, "非法 Haier 帧"
                 )
                 stream.first_record = None
@@ -438,53 +575,123 @@ class CapturePrinter:
             try:
                 frame = decode_frame(wire)
             except FrameError as error:
-                self._print_raw(metadata, wire, str(error))
+                self._collect_raw(metadata, wire, str(error))
             else:
-                self._print_frame(metadata, frame)
+                self._collect_frame(metadata, frame)
             stream.first_record = current_record if stream.data else None
 
     @staticmethod
-    def _prefix(record: dict[str, Any]) -> str:
+    def _direction(record: dict[str, Any]) -> str:
         direction = {
             "wifi_to_ac": "wifi>ac",
             "ac_to_wifi": "ac>wifi",
         }.get(str(record.get("direction")), str(record.get("direction", "?")))
         if record.get("origin") == "ha_bypass":
             direction = "proxy>ac" if direction == "wifi>ac" else "ac>proxy"
-        return (
-            f"seq={record.get('sequence', '?')} "
-            f"ex={record.get('exchange_sequence', '?')} {direction}"
-        )
+        return direction
 
-    def _print_frame(self, record: dict[str, Any], frame: Frame) -> None:
+    def _collect_frame(self, record: dict[str, Any], frame: Frame) -> None:
+        exchange = self._exchange_for(
+            str(record.get("_device", "?")),
+            str(record.get("_session", "?")),
+            record,
+        )
+        exchange.items.append(DisplayItem(record=record, frame=frame))
+
+    def _collect_raw(
+        self, record: dict[str, Any], data: bytes, reason: str
+    ) -> None:
+        exchange = self._exchange_for(
+            str(record.get("_device", "?")),
+            str(record.get("_session", "?")),
+            record,
+        )
+        exchange.items.append(DisplayItem(record=record, raw=data, reason=reason))
+
+    @staticmethod
+    def _format_frame(item: DisplayItem) -> list[str]:
+        record = item.record
+        frame = item.frame
+        assert frame is not None
         title, details = describe_frame(frame)
+        direction = CapturePrinter._direction(record)
+        role = str(record.get("role", "request"))
         command = (
             f" cmd=0x{frame.subcommand:04X}" if frame.subcommand is not None else ""
         )
+        payload = frame.payload[2:] if frame.subcommand is not None else frame.payload
+        payload_field = f" payload=0x{hex_bytes(payload)}" if payload else ""
+        prefix = (
+            f"{direction} seq={record.get('sequence', '?')} "
+            f"type=0x{frame.frame_type:02X}{command}"
+        )
         if title is None:
-            print(
-                f"[未知帧] {self._prefix(record)} type=0x{frame.frame_type:02X}"
-                f"{command} len={len(frame.wire)} raw={hex_bytes(frame.wire)}",
-                flush=True,
-            )
-            return
-        suffix = "；".join(details)
-        if suffix:
-            suffix = " | " + suffix
-        print(
-            f"[已解析] {self._prefix(record)} type=0x{frame.frame_type:02X}"
-            f"{command} len={len(frame.wire)} | {title}{suffix}",
-            flush=True,
+            return [
+                f"{prefix} len={len(frame.wire)} "
+                f"raw={hex_bytes(frame.wire)} | 未知帧"
+            ]
+        if role == "response":
+            metadata = f"{prefix} len={len(frame.wire)}{payload_field}"
+        else:
+            metadata = f"{prefix}{payload_field} len={len(frame.wire)}"
+        description = title
+        if details:
+            description += " | " + "；".join(details)
+        return [metadata, description]
+
+    @staticmethod
+    def _format_raw(item: DisplayItem) -> str:
+        record = item.record
+        return (
+            f"{CapturePrinter._direction(record)} "
+            f"seq={record.get('sequence', '?')} len={len(item.raw)} "
+            f"raw={hex_bytes(item.raw)} | {item.reason}"
         )
 
-    def _print_raw(
-        self, record: dict[str, Any], data: bytes, reason: str
-    ) -> None:
+    @staticmethod
+    def _exchange_status(exchange: PendingExchange) -> str:
+        if exchange.has_response:
+            return "完成" if exchange.has_parsed_response else "响应无法解析"
+        if not exchange.has_parsed_frame:
+            return "无法解析"
+        if exchange.evidence_lost:
+            return "响应可能丢失"
+        return "响应丢失"
+
+    @staticmethod
+    def _render_exchange(exchange: PendingExchange) -> None:
+        initiator = {
+            "wifi_module": "Wi-Fi 发起",
+            "air_conditioner": "空调发起",
+        }.get(exchange.initiator, exchange.initiator)
+        status = CapturePrinter._exchange_status(exchange)
         print(
-            f"[原始数据] {self._prefix(record)} len={len(data)} "
-            f"reason={reason} raw={hex_bytes(data)}",
+            f"\n──────────────── EX {exchange.sequence} · "
+            f"{initiator} · {status} ────────────────────",
             flush=True,
         )
+        previous_role: str | None = None
+        reported_gaps: set[int] = set()
+        for item in sorted(
+            exchange.items, key=lambda value: int(value.record.get("sequence", 0))
+        ):
+            role = str(item.record.get("role", "?"))
+            if previous_role is not None and role != previous_role:
+                print(flush=True)
+            sequence = int(item.record.get("sequence", 0))
+            dropped = int(item.record.get("dropped_before", 0))
+            if dropped > 0 and sequence not in reported_gaps:
+                print(
+                    f"[抓包缺口] seq={sequence} 前丢失 {dropped} 条记录",
+                    flush=True,
+                )
+                reported_gaps.add(sequence)
+            if item.frame is not None:
+                for line in CapturePrinter._format_frame(item):
+                    print(line, flush=True)
+            else:
+                print(CapturePrinter._format_raw(item), flush=True)
+            previous_role = role
 
 
 def make_handler(
@@ -573,6 +780,7 @@ def main() -> int:
     except KeyboardInterrupt:
         print("\n正在停止服务器……", flush=True)
     finally:
+        printer.close()
         server.server_close()
     return 0
 
