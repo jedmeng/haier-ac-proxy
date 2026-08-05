@@ -13,6 +13,11 @@ bool append_escaped(WireBuffer &out, uint8_t value) {
   return true;
 }
 
+bool elapsed_more_than(uint32_t now_ms, uint32_t then_ms, uint32_t timeout_ms) {
+  // 有符号差值既支持 millis() 回绕，也避免同一主循环内较旧的 poll 时间戳触发无符号下溢。
+  return static_cast<int32_t>(now_ms - then_ms) > static_cast<int32_t>(timeout_ms);
+}
+
 }  // namespace
 
 uint8_t HaierFrameCodec::checksum(ByteSpan logical) {
@@ -148,7 +153,7 @@ FrameAssembler::Result FrameAssembler::push(uint8_t byte, uint32_t now_ms) {
   Result result;
   if (buffer_.empty()) {
     first_byte_ms_ = now_ms;
-  } else if (now_ms - last_byte_ms_ > inter_byte_timeout_ms_) {
+  } else if (elapsed_more_than(now_ms, last_byte_ms_, inter_byte_timeout_ms_)) {
     // 缓冲数据超时时先作为 RAW 交出，当前字节用于开启下一数据单元。
     result.event = Event::RAW_TIMEOUT;
     result.wire = buffer_;
@@ -173,8 +178,8 @@ FrameAssembler::Result FrameAssembler::push(uint8_t byte, uint32_t now_ms) {
 
 FrameAssembler::Result FrameAssembler::poll(uint32_t now_ms) {
   Result result;
-  if (!buffer_.empty() && (now_ms - last_byte_ms_ > inter_byte_timeout_ms_ ||
-                           now_ms - first_byte_ms_ > frame_timeout_ms_)) {
+  if (!buffer_.empty() && (elapsed_more_than(now_ms, last_byte_ms_, inter_byte_timeout_ms_) ||
+                           elapsed_more_than(now_ms, first_byte_ms_, frame_timeout_ms_))) {
     result.event = Event::RAW_TIMEOUT;
     result.wire = buffer_;
     reset();

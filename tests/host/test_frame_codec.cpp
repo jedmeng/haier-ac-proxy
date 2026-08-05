@@ -62,6 +62,19 @@ void test_frame_assembler_times_out_raw_data() {
   TEST_ASSERT_EQUAL_HEX8(0x12, result.wire.bytes[0]);
 }
 
+void test_frame_assembler_ignores_stale_poll_timestamp() {
+  FrameAssembler assembler;
+  assembler.set_inter_byte_timeout(5);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(FrameAssembler::Event::NONE),
+                        static_cast<int>(assembler.push(0x12, 101).event));
+
+  // 主循环可能在 UART 读取前取得 100，字节则在稍后的 101 到达；这不代表已经超时。
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(FrameAssembler::Event::NONE),
+                        static_cast<int>(assembler.poll(100).event));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(FrameAssembler::Event::RAW_TIMEOUT),
+                        static_cast<int>(assembler.poll(107).event));
+}
+
 }  // namespace
 
 void run_frame_codec_tests() {
@@ -69,4 +82,5 @@ void run_frame_codec_tests() {
   RUN_TEST(test_frame_round_trip_without_crc);
   RUN_TEST(test_corrupt_frame_is_rejected);
   RUN_TEST(test_frame_assembler_times_out_raw_data);
+  RUN_TEST(test_frame_assembler_ignores_stale_poll_timestamp);
 }

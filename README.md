@@ -205,10 +205,40 @@ climate:
 ## 安全与可选诊断采集
 
 正常控制不依赖数据采集功能。`capture` 主要用于识别未知协议或排查通信问题，默认可关闭。
+
+### 本地抓包接收服务器
+
+仓库提供了一个只依赖 Python 标准库的简易接收服务器。它接收固件的 schema v2 HTTP
+上报，校验批次摘要和 Haier 帧完整性，解析常见 hOn 状态、告警、网络状态及管理帧；
+无法识别或校验失败的数据会打印完整十六进制原文。
+
+```bash
+uv run python scripts/capture_server.py --port 8080
+```
+
+随后把设备配置中的地址改为服务器所在电脑的局域网 IP，例如：
+
+```yaml
+capture:
+  enabled: true
+  upload:
+    enabled: true
+    url: http://192.168.1.10:8080/v2/uart-exchanges
+```
+
+如果设备配置了 `Authorization`，服务器可要求完全相同的值：
+
+```bash
+uv run python scripts/capture_server.py \
+  --authorization "Bearer replace-me"
+```
 启用后，UART 数据可能包含设备标识、网络配置或使用习惯等敏感字段。
 
 - 将 WiFi 密码、OTA 密码及可选上传凭据保存到 `secrets.yaml`；
-- `capture.log: true` 会把原始 UART payload 以十六进制写入 INFO 日志；Web 日志同样可见；
+- `capture.log: true` 会按完整 Haier wire frame 将 UART 数据以十六进制写入 INFO 日志；
+  Web 日志同样可见，无法组帧的数据会在超时后标为 `raw`；
+- `capture.log_mode` 可设为 `full`（默认，保留协议与事务详情）或 `compact`（仅保留交互、
+  方向、长度、帧类型和非空 payload）；
 - 跨越不可信网络采集时，使用受信任的 HTTPS 接收端并保持证书验证开启；HTTP 仅适合受控网络；
 - 不要在公开 Issue、Discussion 或日志中粘贴未经脱敏的 UART 数据；
 - 分享样本前删除设备序列号、MAC、SSID、Token、内网地址和可识别个人使用习惯的数据；
@@ -242,12 +272,32 @@ uv run pytest tests/config -q
 连接两个 USB-UART 后，可运行硬件在环测试：
 
 ```bash
+HIL_STREAM_BYTES=4096 \
 HIL_WIFI_PORT=/dev/tty.usbserial-wifi \
 HIL_AC_PORT=/dev/tty.usbserial-air \
-uv run python scripts/validate.py --hil
+uv run pytest tests/hil -m hil -q
 ```
 
-硬件在环测试会操作串口设备，不应在真实空调上直接运行压力语料。详细测试条件和验收标准见
+测试会直接显示识别到的适配器、逻辑方向、对应 GPIO、收发进度、耗时、吞吐率和多余字节数。
+失败时只显示故障类型及关联数据，不输出 Python 调用栈。默认每个方向连续传输 4096 bytes，
+在 9600 baud、8N1 下理论耗时约 4.27 秒；这用于验证满线速功能，不属于长时间压力测试。
+测试要求有效吞吐率至少达到理论载荷上限 960 B/s 的 85%。
+
+如需测试多组不同数据，设置 `HIL_ITERATIONS`。例如每个方向测试 5 组、每组 4096 bytes：
+
+```bash
+HIL_ITERATIONS=5 \
+HIL_STREAM_BYTES=4096 \
+HIL_WIFI_PORT=/dev/cu.usbserial-wifi \
+HIL_AC_PORT=/dev/cu.usbserial-ac \
+uv run pytest tests/hil -m hil -q
+```
+
+每轮会使用不同的确定性伪随机内容，并作为独立 pytest case 展示。也可以使用命令行参数
+`--hil-iterations 5`；环境变量和命令行参数同时存在时，以命令行参数为准。
+
+硬件在环测试会操作串口设备，不应连接真实空调运行测试语料。测试时应关闭 UART 原始
+payload 日志，避免大量 INFO 日志干扰吞吐。详细测试条件和验收标准见
 [Quickstart Validation Guide](specs/001-uart-proxy/quickstart.md)。
 
 ## 文档

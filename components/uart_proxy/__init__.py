@@ -33,6 +33,7 @@ CONF_DIAGNOSTIC_UPDATE_INTERVAL = "diagnostic_update_interval"
 CONF_CAPTURE = "capture"
 CONF_SESSION_LABEL = "session_label"
 CONF_LOG = "log"
+CONF_LOG_MODE = "log_mode"
 CONF_UPLOAD = "upload"
 CONF_URL = "url"
 CONF_HEADERS = "headers"
@@ -61,6 +62,7 @@ AdapterKey = uart_proxy_ns.enum("AdapterKey", True)
 FilterAction = uart_proxy_ns.enum("FilterAction", True)
 DiagnosticMetric = uart_proxy_ns.enum("DiagnosticMetric", True)
 DiagnosticText = uart_proxy_ns.enum("DiagnosticText", True)
+CaptureLogMode = uart_proxy_ns.enum("CaptureLogMode", True)
 
 PROTOCOLS = {
     # 协议在编译期静态选择；这里的字符串必须与 C++ AdapterKey 映射一致。
@@ -71,6 +73,10 @@ FILTER_ACTIONS = {
     "pass": FilterAction.PASS,
     "drop": FilterAction.DROP,
     "modify": FilterAction.MODIFY,
+}
+CAPTURE_LOG_MODES = {
+    "full": CaptureLogMode.FULL,
+    "compact": CaptureLogMode.COMPACT,
 }
 FORBIDDEN_HEADERS = {"host", "content-length", "content-type"}
 
@@ -221,6 +227,9 @@ CAPTURE_SCHEMA = cv.Schema(
         cv.Optional(CONF_ENABLED, default=False): cv.boolean,
         cv.Optional(CONF_SESSION_LABEL, default=""): _validate_session_label,
         cv.Optional(CONF_LOG, default=False): cv.boolean,
+        cv.Optional(CONF_LOG_MODE, default="full"): cv.one_of(
+            *CAPTURE_LOG_MODES, lower=True
+        ),
         cv.Optional(CONF_UPLOAD): UPLOAD_SCHEMA,
     }
 )
@@ -450,6 +459,7 @@ async def to_code(config):
     if capture is not None:
         cg.add(var.set_capture_enabled(capture[CONF_ENABLED]))
         cg.add(var.set_capture_log_enabled(capture[CONF_LOG]))
+        cg.add(var.set_capture_log_mode(CAPTURE_LOG_MODES[capture[CONF_LOG_MODE]]))
         cg.add(var.set_capture_session_label(capture[CONF_SESSION_LABEL]))
         if CONF_UPLOAD in capture:
             upload = capture[CONF_UPLOAD]

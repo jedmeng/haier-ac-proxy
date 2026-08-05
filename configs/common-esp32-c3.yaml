@@ -12,6 +12,8 @@ logger:
   # 首批 PCB 的 RX2 使用 GPIO19，与 ESP32-C3 原生 USB D+ 冲突，运行时禁用硬件日志。
   baud_rate: 0
   level: INFO
+  # 抓包日志同时包含完整 payload 和 wire frame 摘要，需要大于 ESPHome 默认的 512 bytes。
+  tx_buffer_size: 1024
 
 wifi:
   ssid: !secret wifi_ssid

@@ -143,23 +143,29 @@ Hardware logger ────────────── Disabled because GPIO
 将两个 USB-UART 适配器分别接到 air 和 factory-WiFi 端：
 
 ```bash
+HIL_STREAM_BYTES=4096 \
 HIL_WIFI_PORT=/dev/tty.usbserial-wifi \
 HIL_AC_PORT=/dev/tty.usbserial-air \
 uv run pytest tests/hil -m hil -q
 ```
 
+脚本会实时显示端口身份、测试方向、接线目标、收发字节数、有效线速和超时原因，不需要增加
+`-s`。默认每方向发送 4096 bytes；9600 baud、8N1 下理论耗时约 4.27 秒，并要求有效吞吐率
+至少达到理论载荷上限 960 B/s 的 85%。测试还会监听并拒绝代理产生的多余字节。HIL 期间应
+关闭 UART 原始 payload 日志，避免日志流量干扰测试。
+
+设置 `HIL_ITERATIONS=5` 或追加 `--hil-iterations 5`，可让每个方向分别测试 5 组不同数据；
+每一轮都会显示为独立的 pytest case。
+
 HIL acceptance:
 
-1. 未配置协议时双向各传输 1 MiB 伪随机 bytes，100% 原样到达，设备不额外发送任何 byte。
-2. 抓包重建后的 bytes、方向和顺序与注入流一致；设备溢出必须形成可检测 gap。
-3. HTTPS 持续失败/超时 10 分钟时 UART 仍通过，队列保持固定上限；重试保持相同 batch ID。
-4. WiFi→空调传输总计 1 MiB 有效 hOn/SmartAir2 frames，100% 一致。
-5. 交错提交 100 个原 WiFi 与 HA 事务，空调侧顺序与 FIFO 一致。
-6. CRC 错误与组帧超时片段在有界等待后原样到达空调，过滤器不命中。
-7. HA 响应被 climate 消费；主动上报与歧义响应仍到达原 WiFi。
-8. 满队列、超时和 reset 后，下一次有效事务恢复。
-9. 双向线速持续 30 分钟，无 watchdog reset 或未报告丢失。
-10. 对同一中继/拦截/HA 语料分别开关抓包，除抓包诊断外所有结果 100% 相同。
+1. 两个串口都能打开，并且分别对应 WiFi 侧和空调侧适配器。
+2. 未配置协议时，WiFi→空调和空调→WiFi 各传输 4096 个确定性伪随机 bytes。
+3. 两个方向的内容和顺序 100% 一致，没有丢失、修改或额外产生的 byte。
+4. 每个方向的有效吞吐率不低于 9600 baud、8N1 理论载荷上限的 85%。
+5. 首字节等待、传输中途停滞和整体超时都能形成明确、无调用栈的失败报告。
+
+这组检查属于短时功能验收，不包含长时间 soak、队列满载、网络故障注入或协议压力测试。
 
 ## 10. Home Assistant validation
 

@@ -1,4 +1,6 @@
 #include <array>
+#include <cstdio>
+#include <cstring>
 
 #include <unity.h>
 
@@ -155,6 +157,107 @@ void test_log_only_capture_does_not_fill_upload_queue() {
   TEST_ASSERT_EQUAL_UINT64(0, diagnostics.capture_dropped_records);
 }
 
+void test_capture_log_assembler_combines_uart_chunks_into_one_frame() {
+  const uint8_t payload[] = {0x4D, 0x01};
+  HaierFrameCodec codec;
+  WireBuffer wire;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.encode(0x01, {payload, sizeof(payload)}, true, wire)));
+
+  CaptureLogAssembler assembler;
+  CaptureRecord first;
+  first.sequence = 10;
+  first.exchange_sequence = 4;
+  first.initiator = CaptureInitiator::WIFI_MODULE;
+  first.role = CaptureRole::REQUEST;
+  CaptureRecord second = first;
+  second.sequence = 11;
+
+  size_t event_count = 0;
+  CaptureLogEvent completed;
+  for (size_t index = 0; index < wire.size; index++) {
+    const CaptureRecord &metadata = index < 8 ? first : second;
+    const auto event = assembler.push_byte(metadata, wire.bytes[index], static_cast<uint32_t>(index));
+    if (event.event != FrameAssembler::Event::NONE) {
+      event_count++;
+      completed = event;
+    }
+  }
+
+  TEST_ASSERT_EQUAL_UINT32(1, event_count);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(FrameAssembler::Event::FRAME), static_cast<int>(completed.event));
+  TEST_ASSERT_EQUAL_UINT16(wire.size, completed.wire.size);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(wire.bytes.data(), completed.wire.bytes.data(), wire.size);
+  TEST_ASSERT_EQUAL_UINT64(10, completed.metadata.sequence);
+  TEST_ASSERT_EQUAL_UINT32(4, completed.metadata.exchange_sequence);
+}
+
+void test_capture_log_assembler_flushes_incomplete_data_after_timeout() {
+  CaptureLogAssembler assembler;
+  assembler.set_timeouts(5, 100);
+  CaptureRecord metadata;
+  metadata.sequence = 3;
+  metadata.exchange_sequence = 2;
+
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(FrameAssembler::Event::NONE),
+                        static_cast<int>(assembler.push_byte(metadata, 0xFF, 1).event));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(FrameAssembler::Event::NONE),
+                        static_cast<int>(assembler.push_byte(metadata, 0x00, 2).event));
+  const auto event = assembler.poll(8);
+
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(FrameAssembler::Event::RAW_TIMEOUT), static_cast<int>(event.event));
+  TEST_ASSERT_EQUAL_UINT16(2, event.wire.size);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, event.wire.bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, event.wire.bytes[1]);
+}
+
+void test_capture_log_direction_distinguishes_relay_and_proxy_transactions() {
+  TEST_ASSERT_EQUAL_STRING("wifi>ac",
+                           capture_log_direction_name(Direction::WIFI_TO_AC, CaptureOrigin::RELAY));
+  TEST_ASSERT_EQUAL_STRING("ac>wifi",
+                           capture_log_direction_name(Direction::AC_TO_WIFI, CaptureOrigin::FILTER_MODIFIED));
+  TEST_ASSERT_EQUAL_STRING("proxy>ac",
+                           capture_log_direction_name(Direction::WIFI_TO_AC, CaptureOrigin::HOME_ASSISTANT));
+  TEST_ASSERT_EQUAL_STRING("ac>proxy",
+                           capture_log_direction_name(Direction::AC_TO_WIFI, CaptureOrigin::HOME_ASSISTANT));
+}
+
+void test_capture_log_full_and_compact_formats() {
+  const uint8_t payload[] = {0x4D, 0x01};
+  HaierFrameCodec codec;
+  CaptureLogEvent event;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.encode(0x01, {payload, sizeof(payload)}, true, event.wire)));
+  event.event = FrameAssembler::Event::FRAME;
+  event.metadata.sequence = 123;
+  event.metadata.exchange_sequence = 10;
+  event.metadata.transaction_sequence = 7;
+  event.metadata.initiator = CaptureInitiator::WIFI_MODULE;
+  event.metadata.role = CaptureRole::REQUEST;
+  event.metadata.origin = CaptureOrigin::RELAY;
+
+  char full[1024];
+  format_capture_log_event(event, CaptureLogMode::FULL, full, sizeof(full));
+  TEST_ASSERT_NOT_NULL(std::strstr(
+      full, "seq=123 ex=10 tx=7 req wifi>ac frame type=0x01 cmd=0x4D01 len="));
+  TEST_ASSERT_NOT_NULL(std::strstr(full, " plen=2 payload=4D01 data="));
+
+  char compact[128];
+  char expected[128];
+  format_capture_log_event(event, CaptureLogMode::COMPACT, compact, sizeof(compact));
+  std::snprintf(expected, sizeof(expected), "ex=10 wifi>ac frame len=%u type=0x01 payload=4D01",
+                static_cast<unsigned int>(event.wire.size));
+  TEST_ASSERT_EQUAL_STRING(expected, compact);
+
+  CaptureLogEvent empty_event = event;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.encode(0x73, {nullptr, 0}, true, empty_event.wire)));
+  format_capture_log_event(empty_event, CaptureLogMode::COMPACT, compact, sizeof(compact));
+  std::snprintf(expected, sizeof(expected), "ex=10 wifi>ac frame len=%u type=0x73",
+                static_cast<unsigned int>(empty_event.wire.size));
+  TEST_ASSERT_EQUAL_STRING(expected, compact);
+}
+
 }  // namespace
 
 void run_capture_manager_tests() {
@@ -163,4 +266,8 @@ void run_capture_manager_tests() {
   RUN_TEST(test_capture_manager_always_records_and_splits_large_transmission);
   RUN_TEST(test_capture_manager_honors_configured_batch_size);
   RUN_TEST(test_log_only_capture_does_not_fill_upload_queue);
+  RUN_TEST(test_capture_log_assembler_combines_uart_chunks_into_one_frame);
+  RUN_TEST(test_capture_log_assembler_flushes_incomplete_data_after_timeout);
+  RUN_TEST(test_capture_log_direction_distinguishes_relay_and_proxy_transactions);
+  RUN_TEST(test_capture_log_full_and_compact_formats);
 }

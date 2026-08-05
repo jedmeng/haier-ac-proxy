@@ -1,4 +1,4 @@
-# Contract: WiFi→Air Interceptor Rules
+# Contract: WiFi→AC Interceptor Rules
 
 ## Evaluation semantics
 

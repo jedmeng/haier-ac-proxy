@@ -51,13 +51,14 @@ def test_valid_config(filename: str):
     ("filename", "message"),
     [
         ("invalid-same-uart.yaml", "must reference different UARTs"),
-        ("invalid-legacy-ac-uart-id.yaml", "[ac_uart_id] is an invalid option"),
+        ("invalid-legacy-air-uart-id.yaml", "[air_uart_id] is an invalid option"),
         ("invalid-filter-without-protocol.yaml", "require an explicitly configured protocol"),
         (
             "invalid-capture-without-upload.yaml",
             "capture.upload.enabled requires capture.upload.url",
         ),
         ("invalid-capture-points.yaml", "[points] is an invalid option"),
+        ("invalid-capture-log-mode.yaml", "valid options are 'full', 'compact'"),
         (
             "invalid-upload-scheme.yaml",
             "must be an absolute http:// or https:// URL",

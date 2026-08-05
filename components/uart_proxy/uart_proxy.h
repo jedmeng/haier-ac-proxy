@@ -81,6 +81,10 @@ class UartProxy : public Component {
     capture_log_enabled_ = enabled;
     capture_manager_.set_log_enabled(enabled);
   }
+  void set_capture_log_mode(CaptureLogMode mode) {
+    capture_log_mode_ = mode;
+    capture_manager_.set_log_mode(mode);
+  }
   void set_capture_upload_enabled(bool enabled) {
     capture_upload_enabled_ = enabled;
     capture_manager_.set_upload_enabled(enabled);
@@ -178,6 +182,7 @@ class UartProxy : public Component {
   uint32_t diagnostic_update_interval_ms_{1000};
   bool capture_enabled_{false};
   bool capture_log_enabled_{false};
+  CaptureLogMode capture_log_mode_{CaptureLogMode::FULL};
   bool capture_upload_enabled_{false};
 
   // Python codegen 通过 begin/set/commit 三步构造一条规则，避免暴露复杂 C++ 初始化表达式。

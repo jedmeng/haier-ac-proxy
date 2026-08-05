@@ -11,3 +11,4 @@ uart_proxy:
   capture:
     enabled: true
     log: true
+    log_mode: compact

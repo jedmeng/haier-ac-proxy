@@ -104,12 +104,14 @@ external_components:
 logger:
   baud_rate: 0
   level: INFO
+  tx_buffer_size: 1024
 ```
 
 | 配置路径 | 必填 | 类型 | 首批 PCB 推荐值 | 功能 |
 |---|---|---|---|---|
 | `logger.baud_rate` | 否 | 整数 | `0` | `0` 表示不初始化硬件日志串口，避免占用业务 UART 或 GPIO19 原生 USB |
 | `logger.level` | 否 | 枚举字符串 | `INFO` | 设置编译和运行日志等级；硬件输出关闭后仍可由网络日志使用 |
+| `logger.tx_buffer_size` | 否 | 整数 | `1024` | 容纳同时包含完整 payload 和 wire frame 摘要的抓包日志 |
 
 首批 PCB 的 GPIO19 已作为原 WiFi 模块 UART RX 使用，与 ESP32-C3 原生 USB D+ 冲突，
 因此必须使用 `baud_rate: 0`。其他硬件如果启用日志，必须选择 `USB_SERIAL_JTAG` 或
@@ -369,6 +371,7 @@ uart_proxy:
 capture:
   enabled: true
   log: true
+  log_mode: full
   session_label: first-use-protocol-capture
   upload:
     enabled: true
@@ -378,7 +381,8 @@ capture:
 | 配置项 | 必填 | 类型 | 默认值 | 约束与功能 |
 |---|---|---|---|---|
 | `capture.enabled` | 否 | 布尔值 | `false` | 开启或关闭抓包；关闭时既不记录日志也不上传 |
-| `capture.log` | 否 | 布尔值 | `false` | 将每条抓包记录以 INFO 级别和十六进制 payload 输出到 ESPHome 日志 |
+| `capture.log` | 否 | 布尔值 | `false` | 将完整 Haier wire frame 以 INFO 级别和十六进制输出到 ESPHome 日志 |
+| `capture.log_mode` | 否 | `full` / `compact` | `full` | 选择完整或精简日志字段 |
 | `capture.session_label` | 否 | 字符串 | 空字符串 | 人工标记本次抓包用途；UTF-8 编码后最多 48 bytes |
 | `capture.upload` | 否 | 上传对象 | 无 | HTTP(S) 上传配置；对象存在时 `upload.enabled` 默认 `true` |
 
@@ -391,12 +395,34 @@ capture:
 | 仅上传接口 | `capture.enabled: true`、`capture.log: false`、`upload.enabled: true` |
 | 同时打印并上传 | `capture.enabled: true`、`capture.log: true`、`upload.enabled: true` |
 
-每条日志包含 `seq`、`exchange`、`transaction`、`initiator`、`role`、`direction`、`origin`、
-`size` 和无空格十六进制 `data`。日志级别为 INFO；如果全局 `logger.level` 高于 INFO，则不会
-显示抓包日志。
+日志组帧与上传记录相互独立：UART 驱动交付的多个小块会合并为一条完整帧日志，不改变接口
+上传的原始分块。校验成功时不额外输出状态。
 
-抓包 payload 单条最多保存 128 bytes。仅启用日志时不会占用上传队列。启用上传后队列固定
-32 条；超长传输会拆分为多条记录，队列溢出会增加丢弃计数并在后续记录中标记证据缺口。
+`log_mode: full` 输出记录序号、exchange、内部 transaction、请求/响应、通信方向、帧类型、
+命令、长度、完整 payload 和 wire frame：
+
+```text
+seq=41 ex=10 tx=0 req wifi>ac frame type=0x01 cmd=0x4D01 len=15 plen=2 payload=4D01 data=...
+```
+
+`log_mode: compact` 只保留 exchange、通信方向、帧长度、帧类型，以及非空 payload：
+
+```text
+ex=9 wifi>ac frame len=13 type=0x73
+ex=10 wifi>ac frame len=15 type=0x01 payload=4D01
+```
+
+原 WiFi 模块与空调的透明中继或过滤交互使用 `wifi>ac` / `ac>wifi`；只有代理主动发起的
+控制事务使用 `proxy>ac` / `ac>proxy`。
+
+无法形成有效帧的数据会在帧间超时后以 `raw invalid_crc`、`raw invalid_checksum` 或
+`raw incomplete` 等形式直接标出异常。有效帧的 `payload` 输出完整内容；`data` 最多显示
+完整 wire frame 的前 128 bytes，
+更长内容以 `...` 标记；接口上传仍保留全部分块。日志级别为 INFO；如果全局 `logger.level`
+高于 INFO，则不会显示抓包日志。
+
+上传记录的 payload 单条最多保存 128 bytes。仅启用日志时不会占用上传队列。启用上传后队列
+固定 32 条；超长传输会拆分为多条记录，队列溢出会增加丢弃计数并在后续记录中标记证据缺口。
 
 设置 `capture.enabled: false` 或删除整个 `capture:` 都会关闭抓包。关闭抓包不会改变 UART
 中继、协议解析、过滤器或 HA 控制行为。

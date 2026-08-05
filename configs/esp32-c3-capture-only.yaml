@@ -14,6 +14,7 @@ uart_proxy:
   capture:
     enabled: true
     log: true
+    log_mode: compact
     session_label: haier-uart-capture
     upload:
       enabled: false

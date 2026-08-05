@@ -99,6 +99,7 @@ void UartProxy::setup() {
   ac_assembler_.set_inter_byte_timeout(inter_byte_timeout_ms_);
   ac_assembler_.set_frame_timeout(frame_timeout_ms_);
   capture_manager_.set_diagnostics(&diagnostics_);
+  capture_manager_.set_log_frame_timeouts(inter_byte_timeout_ms_, frame_timeout_ms_);
 
   if (capture_enabled_) {
     capture_exchange_.reset();
@@ -144,8 +145,9 @@ void UartProxy::loop() {
   dispatch_next_(now_ms);
 
   // CaptureManager::loop() 不执行 TLS；它只与异步 uploader 交换批次和结果。
-  if (capture_enabled_ && capture_upload_enabled_)
-    capture_manager_.loop(capture_uploader_, now_ms);
+  if (capture_enabled_)
+    // UART 处理期间可能跨过毫秒边界；重新取时，避免用早于刚记录字节的时间轮询日志组帧器。
+    capture_manager_.loop(capture_uploader_, millis());
 }
 
 void UartProxy::on_shutdown() {
@@ -530,7 +532,8 @@ void UartProxy::dump_config() {
   ESP_LOGCONFIG(TAG, "  Protocol: %s", protocol_name());
   ESP_LOGCONFIG(TAG, "  Transaction queue: %u, WiFi reserved: %u", queue_capacity_, wifi_reserved_slots_);
   ESP_LOGCONFIG(TAG, "  Capture: %s", capture_enabled_ ? "enabled" : "disabled");
-  ESP_LOGCONFIG(TAG, "  Capture log: %s", capture_log_enabled_ ? "enabled" : "disabled");
+  ESP_LOGCONFIG(TAG, "  Capture log: %s (%s)", capture_log_enabled_ ? "enabled" : "disabled",
+                capture_log_mode_name(capture_log_mode_));
   ESP_LOGCONFIG(TAG, "  Capture upload: %s", capture_upload_enabled_ ? "enabled" : "disabled");
 }
 

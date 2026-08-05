@@ -13,6 +13,155 @@ namespace esphome::uart_proxy {
 static const char *const TAG = "uart_proxy.capture";
 #endif
 
+const char *capture_log_direction_name(Direction direction, CaptureOrigin origin) {
+  if (origin == CaptureOrigin::HOME_ASSISTANT)
+    return direction == Direction::WIFI_TO_AC ? "proxy>ac" : "ac>proxy";
+  return direction == Direction::WIFI_TO_AC ? "wifi>ac" : "ac>wifi";
+}
+
+const char *capture_log_mode_name(CaptureLogMode mode) {
+  return mode == CaptureLogMode::COMPACT ? "compact" : "full";
+}
+
+size_t format_capture_log_event(const CaptureLogEvent &event, CaptureLogMode mode, char *output,
+                                size_t output_size) {
+  if (output == nullptr || output_size == 0)
+    return 0;
+
+  constexpr size_t LOGGED_DATA_BYTES = CAPTURE_RECORD_PAYLOAD;
+  const size_t shown = event.wire.size < LOGGED_DATA_BYTES ? event.wire.size : LOGGED_DATA_BYTES;
+  char wire_hex[LOGGED_DATA_BYTES * 2 + 1];
+  for (size_t index = 0; index < shown; index++)
+    std::snprintf(wire_hex + index * 2, sizeof(wire_hex) - index * 2, "%02X", event.wire.bytes[index]);
+  wire_hex[shown * 2] = '\0';
+  const char *truncated = shown < event.wire.size ? "..." : "";
+  const Direction direction = direction_for_capture(event.metadata.initiator, event.metadata.role);
+  const char *direction_name = capture_log_direction_name(direction, event.metadata.origin);
+  const char *role_name = event.metadata.role == CaptureRole::REQUEST ? "req" : "rsp";
+
+  HaierFrameCodec codec;
+  ParsedFrame frame;
+  PayloadBuffer payload;
+  const DecodeResult decoded = codec.decode(event.wire.span(), frame, payload);
+  int written = 0;
+  if (decoded == DecodeResult::VALID) {
+    char payload_hex[MAX_PAYLOAD_SIZE * 2 + 1];
+    for (size_t index = 0; index < payload.size; index++)
+      std::snprintf(payload_hex + index * 2, sizeof(payload_hex) - index * 2, "%02X", payload.bytes[index]);
+    payload_hex[payload.size * 2] = '\0';
+    if (mode == CaptureLogMode::COMPACT) {
+      if (payload.empty()) {
+        written = std::snprintf(output, output_size, "ex=%u %s frame len=%u type=0x%02X",
+                                static_cast<unsigned int>(event.metadata.exchange_sequence), direction_name,
+                                static_cast<unsigned int>(event.wire.size),
+                                static_cast<unsigned int>(frame.frame_type));
+      } else {
+        written = std::snprintf(output, output_size, "ex=%u %s frame len=%u type=0x%02X payload=%s",
+                                static_cast<unsigned int>(event.metadata.exchange_sequence), direction_name,
+                                static_cast<unsigned int>(event.wire.size),
+                                static_cast<unsigned int>(frame.frame_type), payload_hex);
+      }
+    } else {
+      char command[7] = "-";
+      if (frame.has_subcommand)
+        std::snprintf(command, sizeof(command), "0x%04X", static_cast<unsigned int>(frame.subcommand));
+      written = std::snprintf(
+          output, output_size,
+          "seq=%llu ex=%u tx=%u %s %s frame type=0x%02X cmd=%s len=%u plen=%u payload=%s data=%s%s",
+          static_cast<unsigned long long>(event.metadata.sequence),
+          static_cast<unsigned int>(event.metadata.exchange_sequence),
+          static_cast<unsigned int>(event.metadata.transaction_sequence), role_name, direction_name,
+          static_cast<unsigned int>(frame.frame_type), command, static_cast<unsigned int>(event.wire.size),
+          static_cast<unsigned int>(frame.payload_size), payload_hex, wire_hex, truncated);
+    }
+  } else {
+    const char *reason = "invalid";
+    switch (decoded) {
+      case DecodeResult::INCOMPLETE:
+        reason = "incomplete";
+        break;
+      case DecodeResult::INVALID_HEADER:
+        reason = "invalid_header";
+        break;
+      case DecodeResult::INVALID_LENGTH:
+        reason = "invalid_length";
+        break;
+      case DecodeResult::INVALID_ESCAPE:
+        reason = "invalid_escape";
+        break;
+      case DecodeResult::INVALID_CHECKSUM:
+        reason = "invalid_checksum";
+        break;
+      case DecodeResult::INVALID_CRC:
+        reason = "invalid_crc";
+        break;
+      default:
+        break;
+    }
+    if (mode == CaptureLogMode::COMPACT) {
+      written = std::snprintf(output, output_size, "ex=%u %s raw %s len=%u data=%s%s",
+                              static_cast<unsigned int>(event.metadata.exchange_sequence), direction_name, reason,
+                              static_cast<unsigned int>(event.wire.size), wire_hex, truncated);
+    } else {
+      written = std::snprintf(
+          output, output_size, "seq=%llu ex=%u tx=%u %s %s raw %s len=%u data=%s%s",
+          static_cast<unsigned long long>(event.metadata.sequence),
+          static_cast<unsigned int>(event.metadata.exchange_sequence),
+          static_cast<unsigned int>(event.metadata.transaction_sequence), role_name, direction_name, reason,
+          static_cast<unsigned int>(event.wire.size), wire_hex, truncated);
+    }
+  }
+  if (written < 0) {
+    output[0] = '\0';
+    return 0;
+  }
+  return static_cast<size_t>(written);
+}
+
+void CaptureLogAssembler::start_metadata_(const CaptureRecord &record) {
+  metadata_ = record;
+  active_ = true;
+}
+
+CaptureLogEvent CaptureLogAssembler::push_byte(const CaptureRecord &record, uint8_t byte, uint32_t now_ms) {
+  if (!active_)
+    start_metadata_(record);
+  metadata_.duration_us = record.duration_us;
+
+  const auto result = assembler_.push(byte, now_ms);
+  CaptureLogEvent event;
+  event.event = result.event;
+  event.wire = result.wire;
+  if (result.event == FrameAssembler::Event::NONE)
+    return event;
+
+  event.metadata = metadata_;
+  if (result.event == FrameAssembler::Event::RAW_TIMEOUT) {
+    // push() 已把当前 byte 放进下一候选帧，因此它需要当前记录的元数据。
+    start_metadata_(record);
+  } else {
+    active_ = false;
+  }
+  return event;
+}
+
+CaptureLogEvent CaptureLogAssembler::poll(uint32_t now_ms) {
+  CaptureLogEvent event;
+  const auto result = assembler_.poll(now_ms);
+  event.event = result.event;
+  event.wire = result.wire;
+  if (result.event != FrameAssembler::Event::NONE) {
+    event.metadata = metadata_;
+    active_ = false;
+  }
+  return event;
+}
+
+void CaptureLogAssembler::reset() {
+  assembler_.reset();
+  active_ = false;
+}
+
 void CaptureManager::set_session_label(const std::string &label) {
   // 设备端使用固定 49 字节数组，最长保存 48 字节并始终保留末尾 NUL。
   const size_t copy_size = label.size() < session_.label.size() - 1 ? label.size() : session_.label.size() - 1;
@@ -35,6 +184,8 @@ void CaptureManager::start(uint64_t device_id, uint64_t boot_id, uint64_t sessio
   next_attempt_ms_ = 0;
   request_in_flight_ = false;
   upload_paused_ = false;
+  wifi_to_ac_log_.reset();
+  ac_to_wifi_log_.reset();
 }
 
 void CaptureManager::stop() {
@@ -64,23 +215,8 @@ void CaptureManager::record(CaptureInitiator initiator, CaptureRole role, Captur
     record.flags = data.size > CAPTURE_RECORD_PAYLOAD ? CAPTURE_FLAG_SPLIT : CAPTURE_FLAG_NONE;
     record.size = static_cast<uint8_t>(take);
     std::memcpy(record.data.data(), data.data + offset, take);
-    if (log_enabled_) {
-#ifndef UNIT_TEST
-      // 无空格十六进制保证 128-byte payload 加元数据仍能放进常见 logger 缓冲。
-      char hex[CAPTURE_RECORD_PAYLOAD * 2 + 1];
-      for (size_t i = 0; i < take; i++)
-        std::snprintf(hex + i * 2, sizeof(hex) - i * 2, "%02X", record.data[i]);
-      ESP_LOGI(TAG,
-               "seq=%llu exchange=%u transaction=%u initiator=%s role=%s direction=%s "
-               "origin=%s size=%u data=%s",
-               static_cast<unsigned long long>(record.sequence),
-               static_cast<unsigned int>(record.exchange_sequence),
-               static_cast<unsigned int>(record.transaction_sequence),
-               capture_initiator_name(record.initiator), capture_role_name(record.role),
-               capture_direction_name(record.initiator, record.role),
-               capture_origin_name(record.origin), static_cast<unsigned int>(record.size), hex);
-#endif
-    }
+    if (log_enabled_)
+      log_record_(record, static_cast<uint32_t>(monotonic_us / 1000U));
     const bool no_drop = !upload_enabled_ || ring_.push(record);
     if (diagnostics_ != nullptr) {
       diagnostics_->captured_records++;
@@ -92,6 +228,36 @@ void CaptureManager::record(CaptureInitiator initiator, CaptureRole role, Captur
     }
     offset += take;
   }
+}
+
+void CaptureManager::log_record_(const CaptureRecord &record, uint32_t now_ms) {
+  auto &assembler = direction_for_capture(record.initiator, record.role) == Direction::WIFI_TO_AC
+                        ? wifi_to_ac_log_
+                        : ac_to_wifi_log_;
+  for (uint8_t index = 0; index < record.size; index++) {
+    const auto event = assembler.push_byte(record, record.data[index], now_ms);
+    if (event.event != FrameAssembler::Event::NONE)
+      log_event_(event);
+  }
+}
+
+void CaptureManager::poll_log_(uint32_t now_ms) {
+  const auto wifi_event = wifi_to_ac_log_.poll(now_ms);
+  if (wifi_event.event != FrameAssembler::Event::NONE)
+    log_event_(wifi_event);
+  const auto ac_event = ac_to_wifi_log_.poll(now_ms);
+  if (ac_event.event != FrameAssembler::Event::NONE)
+    log_event_(ac_event);
+}
+
+void CaptureManager::log_event_(const CaptureLogEvent &event) {
+#ifndef UNIT_TEST
+  char line[1024];
+  format_capture_log_event(event, log_mode_, line, sizeof(line));
+  ESP_LOGI(TAG, "%s", line);
+#else
+  (void) event;
+#endif
 }
 
 uint32_t CaptureManager::retry_delay_ms_(uint8_t attempt) const {
@@ -106,6 +272,8 @@ uint32_t CaptureManager::retry_delay_ms_(uint8_t attempt) const {
 }
 
 void CaptureManager::loop(CaptureUploader &uploader, uint32_t now_ms) {
+  if (log_enabled_)
+    poll_log_(now_ms);
   if (!upload_enabled_)
     return;
   // poll/take_result 都是非阻塞调用，真正的网络等待发生在 uploader worker。
