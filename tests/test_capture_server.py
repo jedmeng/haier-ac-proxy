@@ -58,11 +58,156 @@ def test_decode_hon_group_request_as_target_parameters() -> None:
     title, details = capture_server.describe_frame(frame)
 
     assert title == "设置 hOn 组合运行参数"
+    assert details[:4] == [
+        "电源=开机",
+        "模式=自动",
+        "目标温度=25°C",
+        "风速=自动",
+    ]
+    assert "摆风=纵向未知(0x0)/横向中间" in details
+    assert "目标湿度=30%" in details
+    assert (
+        "运行功能=健康关闭/电辅热关闭/强力关闭/静音关闭/"
+        "睡眠关闭/童锁关闭/蜂鸣反馈开启"
+    ) in details
+    assert "控制保留数据=0000000000" in details
+
+
+def test_decode_hon_big_data_exposes_all_defined_fields() -> None:
+    payload = bytes.fromhex(
+        "7D01"
+        "09000500000100000000"
+        "35005F00000300000000000000000000000000000000"
+        "01DC487362006220001401050198"
+    )
+    wire = encode_frame(0x02, payload)
+    frame = capture_server.decode_frame(wire)
+    title, details = capture_server.describe_frame(frame)
+
+    assert title == "hOn BigData 扩展状态响应"
     assert details == [
         "电源=开机",
         "模式=自动",
         "目标温度=25°C",
         "风速=自动",
+        "摆风=纵向未知(0x0)/横向中间",
+        "特殊模式=无",
+        "人体感应模式=0",
+        "目标湿度=30%",
+        "温标=摄氏",
+        "控制功能=显示关闭/十度恒温关闭/智能关闭/PMV舒适关闭/杀菌清洁关闭",
+        "运行功能=健康关闭/电辅热关闭/强力关闭/静音关闭/睡眠关闭/童锁关闭/蜂鸣反馈开启",
+        "空气功能=新风关闭/加湿关闭/PM2.5净化关闭/甲醛净化关闭",
+        "维护功能=滤网更换=不需要/自清洁关闭/灯光关闭/节能关闭/清洁计时=累计",
+        "控制保留数据=0000000000",
+        "室温=26.5°C",
+        "室内湿度=0%",
+        "室外温度=31°C",
+        "PM2.5等级=优",
+        "空气质量=优",
+        "人体感应结果=不可用",
+        "空调类型=冷暖",
+        "故障状态=无",
+        "操作来源=ESP/Wi-Fi",
+        "HomeKit运行模式=制冷",
+        "错误确认=否",
+        "传感器保留位=0x0/0x0",
+        "累计清洁时间=0h",
+        "室内PM2.5=0μg/m³",
+        "室外PM2.5=0μg/m³",
+        "甲醛=0μg/m³",
+        "VOC=0μg/m³",
+        "CO₂=0ppm",
+        "传感器扩展数据=00000000",
+        "当前功率=476W",
+        "室内盘管温度=16°C",
+        "室外出风温度=51°C",
+        "室外盘管温度=34°C",
+        "室外进风温度=-64°C（原始值0x00，可能未提供）",
+        "室外除霜温度=34°C",
+        "压缩机频率=32Hz",
+        "压缩机电流=2A",
+        "室外风机=运行",
+        "除霜=关闭",
+        "室外状态保留位=0x0",
+        "压缩机=运行",
+        "室内风机=运行",
+        "四通阀=关闭",
+        "室内电辅热=关闭",
+        "电子膨胀阀开度=408/4095（9.96%）",
+    ]
+
+
+def test_all_recognized_control_requests_expose_their_data() -> None:
+    cases = [
+        (0x73, b"", "查询空调告警状态", ["请求数据=无"]),
+        (0xFC, b"", "查询管理信息", ["请求数据=无"]),
+        (
+            0x01,
+            bytes.fromhex("4D01"),
+            "查询 hOn 常规运行状态",
+            ["请求数据=无"],
+        ),
+        (
+            0x01,
+            bytes.fromhex("4DFE"),
+            "查询 hOn BigData 扩展状态",
+            ["请求数据=无"],
+        ),
+        (
+            0x01,
+            bytes.fromhex("5D050005"),
+            "设置风速",
+            [
+                "风速=自动",
+                "目标参数=风速(0x05)",
+                "参数保留字节=0x00",
+            ],
+        ),
+    ]
+
+    for frame_type, payload, expected_title, expected_details in cases:
+        frame = capture_server.decode_frame(encode_frame(frame_type, payload))
+        title, details = capture_server.describe_frame(frame)
+        assert title == expected_title
+        assert details == expected_details
+
+
+def test_all_recognized_non_status_responses_expose_their_data() -> None:
+    cases = [
+        (0x05, b"", "确认收到上一条消息", ["响应数据=无"]),
+        (
+            0xF7,
+            bytes.fromhex("00000037"),
+            "Wi-Fi 模块上报网络状态",
+            ["网络=已连接", "信号质量=55%", "网络状态保留数据=0000"],
+        ),
+        (
+            0xFD,
+            bytes.fromhex("000000000000"),
+            "管理信息响应",
+            ["管理数据=000000000000"],
+        ),
+    ]
+
+    for frame_type, payload, expected_title, expected_details in cases:
+        frame = capture_server.decode_frame(encode_frame(frame_type, payload))
+        title, details = capture_server.describe_frame(frame)
+        assert title == expected_title
+        assert details == expected_details
+
+
+def test_alarm_response_exposes_bitmap_and_named_active_alarms() -> None:
+    payload = bytes.fromhex("0F5A0000000000000001")
+    frame = capture_server.decode_frame(encode_frame(0x74, payload))
+    title, details = capture_server.describe_frame(frame)
+
+    assert title == "空调告警状态响应"
+    assert details == [
+        "告警查询标识=0x0F5A",
+        "告警位图=0000000000000001",
+        "告警位数=64",
+        "活动告警=0(室外模块故障)",
     ]
 
 

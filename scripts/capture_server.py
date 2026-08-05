@@ -40,7 +40,9 @@ MODE_NAMES = {
     0: "自动",
     1: "制冷",
     2: "除湿",
+    3: "健康除湿",
     4: "制热",
+    5: "节能",
     6: "送风",
 }
 FAN_NAMES = {
@@ -49,6 +51,132 @@ FAN_NAMES = {
     3: "低",
     5: "自动",
 }
+VERTICAL_SWING_NAMES = {
+    0x01: "健康向上",
+    0x02: "最上",
+    0x03: "健康向下",
+    0x04: "向上",
+    0x06: "中间",
+    0x08: "向下",
+    0x0A: "最下",
+    0x0C: "自动",
+    0x0E: "特殊模式自动",
+}
+HORIZONTAL_SWING_NAMES = {
+    0x00: "中间",
+    0x03: "最左",
+    0x04: "左",
+    0x05: "右",
+    0x06: "最右",
+    0x07: "自动",
+}
+SPECIAL_MODE_NAMES = {
+    0: "无",
+    1: "老人",
+    2: "儿童",
+    3: "孕妇",
+}
+AIR_QUALITY_NAMES = {
+    0: "优",
+    1: "良",
+    2: "中",
+    3: "差",
+}
+HUMAN_SENSING_NAMES = {
+    0: "不可用",
+    1: "未检测到",
+    2: "检测到一人",
+    3: "检测到多人",
+}
+OPERATION_SOURCE_NAMES = {
+    0: "其他",
+    1: "遥控器",
+    2: "按键",
+    3: "ESP/Wi-Fi",
+}
+HOMEKIT_MODE_NAMES = {
+    0: "制冷",
+    1: "除湿",
+    2: "制热",
+    3: "送风",
+}
+COMPONENT_STATUS_NAMES = {
+    0: "关闭",
+    1: "运行",
+    2: "信息不可用",
+    3: "保留值",
+}
+DATA_PARAMETER_NAMES = {
+    0x01: "电源",
+    0x02: "目标温度",
+    0x03: "纵向摆风",
+    0x04: "运行模式",
+    0x05: "风速",
+    0x07: "温标",
+    0x09: "显示",
+    0x0A: "十度恒温",
+    0x0B: "健康模式",
+    0x0C: "横向摆风",
+    0x0D: "自清洁",
+    0x16: "蜂鸣反馈",
+    0x17: "童锁",
+    0x19: "静音",
+    0x1A: "强力",
+    0x1B: "睡眠",
+}
+HON_ALARM_NAMES = [
+    "室外模块故障",
+    "室外除霜传感器故障",
+    "室外压缩机排气传感器故障",
+    "室外 EEPROM 异常",
+    "室内盘管传感器故障",
+    "室内外通信故障",
+    "电源过压保护",
+    "面板与室内机通信故障",
+    "室外压缩机过热保护",
+    "室外环境传感器异常",
+    "水满保护",
+    "室内 EEPROM 故障",
+    "室外出风传感器故障",
+    "CBD 与模块通信故障",
+    "室内直流风机故障",
+    "室外直流风机故障",
+    "门开关故障",
+    "滤网清洁提醒",
+    "缺水保护",
+    "湿度传感器故障",
+    "室内温度传感器故障",
+    "机械手限位故障",
+    "室内 PM2.5 传感器故障",
+    "室外 PM2.5 传感器故障",
+    "室内制热过载/高负荷告警",
+    "室外交流电流保护",
+    "室外压缩机运行异常",
+    "室外直流电流保护",
+    "室外空载故障",
+    "CT 电流异常",
+    "室内制冷防冻结保护",
+    "高低压保护",
+    "压缩机排气温度过高",
+    "室外蒸发器传感器故障",
+    "室外制冷过载",
+    "水泵排水故障",
+    "三相电源故障",
+    "四通阀故障",
+    "外部告警/刮板流量开关故障",
+    "温度截止保护告警",
+    "不同模式运行故障",
+    "电子膨胀阀故障",
+    "双热源 Tw 传感器故障",
+    "与有线控制器通信故障",
+    "室内机地址重复故障",
+    "50Hz 过零检测故障",
+    "室外机故障",
+    "甲醛传感器故障",
+    "VOC 传感器故障",
+    "CO₂ 传感器故障",
+    "防火墙故障",
+]
 
 
 class RequestError(ValueError):
@@ -218,7 +346,11 @@ def frame_wire_length(data: bytes | bytearray) -> int | None:
     return None
 
 
-def parse_hon_control(payload: bytes) -> list[str]:
+def switch_state(enabled: bool) -> str:
+    return "开启" if enabled else "关闭"
+
+
+def parse_hon_control(payload: bytes, exhaustive: bool = False) -> list[str]:
     if len(payload) < 12:
         return [f"控制数据过短（{len(payload)} 字节）"]
     control = payload[2:12]
@@ -232,6 +364,52 @@ def parse_hon_control(payload: bytes) -> list[str]:
         f"目标温度={target:g}°C",
         f"风速={fan}",
     ]
+    if exhaustive:
+        vertical = control[1] & 0x0F
+        horizontal = control[7] & 0x07
+        special = (control[2] >> 3) & 0x03
+        target_humidity = 30 + control[6]
+        result.extend(
+            [
+                "摆风="
+                f"纵向{VERTICAL_SWING_NAMES.get(vertical, f'未知(0x{vertical:X})')}/"
+                f"横向{HORIZONTAL_SWING_NAMES.get(horizontal, f'未知(0x{horizontal:X})')}",
+                f"特殊模式={SPECIAL_MODE_NAMES.get(special, f'未知({special})')}",
+                f"人体感应模式={(control[7] >> 6) & 0x03}",
+                f"目标湿度={target_humidity}%",
+                f"温标={'华氏' if control[4] & 0x20 else '摄氏'}",
+                "控制功能="
+                f"显示{switch_state(bool(control[4] & 0x02))}/"
+                f"十度恒温{switch_state(bool(control[4] & 0x01))}/"
+                f"智能{switch_state(bool(control[4] & 0x08))}/"
+                f"PMV舒适{switch_state(bool(control[4] & 0x10))}/"
+                f"杀菌清洁{switch_state(bool(control[4] & 0x80))}",
+                "运行功能="
+                f"健康{switch_state(bool(control[5] & 0x02))}/"
+                f"电辅热{switch_state(bool(control[5] & 0x04))}/"
+                f"强力{switch_state(bool(control[5] & 0x08))}/"
+                f"静音{switch_state(bool(control[5] & 0x10))}/"
+                f"睡眠{switch_state(bool(control[5] & 0x20))}/"
+                f"童锁{switch_state(bool(control[5] & 0x40))}/"
+                f"蜂鸣反馈{'关闭' if control[5] & 0x80 else '开启'}",
+                "空气功能="
+                f"新风{switch_state(bool(control[9] & 0x01))}/"
+                f"加湿{switch_state(bool(control[9] & 0x02))}/"
+                f"PM2.5净化{switch_state(bool(control[9] & 0x04))}/"
+                f"甲醛净化{switch_state(bool(control[9] & 0x08))}",
+                "维护功能="
+                f"滤网更换={'需要' if control[8] & 0x01 else '不需要'}/"
+                f"自清洁{switch_state(bool(control[9] & 0x10))}/"
+                f"灯光{switch_state(bool(control[9] & 0x20))}/"
+                f"节能{switch_state(bool(control[9] & 0x40))}/"
+                f"清洁计时={'清零' if control[9] & 0x80 else '累计'}",
+                "控制保留数据="
+                f"{control[1] & 0xF0:02X}{control[3]:02X}"
+                f"{control[4] & 0x40:02X}{control[7] & 0x38:02X}"
+                f"{control[8] & 0xFE:02X}",
+            ]
+        )
+        return result
 
     enabled = []
     for mask, name in (
@@ -250,20 +428,187 @@ def parse_hon_control(payload: bytes) -> list[str]:
     return result
 
 
-def parse_hon_status(payload: bytes) -> list[str]:
-    result = parse_hon_control(payload)
+def parse_hon_sensors(payload: bytes) -> list[str]:
+    sensors = payload[12:34]
+    if len(sensors) < 18:
+        return [
+            f"传感器数据过短（{len(sensors)} 字节）",
+            f"传感器原始数据={hex_bytes(sensors)}",
+        ]
+
+    quality = sensors[3]
+    operation = sensors[5]
+    outdoor_raw = sensors[2]
+    outdoor = outdoor_raw - 64
+    result = [
+        f"室温={sensors[0] / 2:g}°C",
+        f"室内湿度={sensors[1]}%",
+        f"室外温度={outdoor:g}°C",
+        f"PM2.5等级={AIR_QUALITY_NAMES[quality & 0x03]}",
+        f"空气质量={AIR_QUALITY_NAMES[(quality >> 2) & 0x03]}",
+        f"人体感应结果={HUMAN_SENSING_NAMES[(quality >> 4) & 0x03]}",
+        f"空调类型={'单冷' if quality & 0x80 else '冷暖'}",
+        f"故障状态={'无' if sensors[4] == 0 else f'0x{sensors[4]:02X}'}",
+        f"操作来源={OPERATION_SOURCE_NAMES[operation & 0x03]}",
+        f"HomeKit运行模式={HOMEKIT_MODE_NAMES[(operation >> 2) & 0x03]}",
+        f"错误确认={'是' if operation & 0x80 else '否'}",
+        f"传感器保留位=0x{((quality >> 6) & 0x01):X}/0x{((operation >> 4) & 0x07):X}",
+        f"累计清洁时间={int.from_bytes(sensors[6:8], 'little')}h",
+        f"室内PM2.5={int.from_bytes(sensors[8:10], 'little')}μg/m³",
+        f"室外PM2.5={int.from_bytes(sensors[10:12], 'little')}μg/m³",
+        f"甲醛={int.from_bytes(sensors[12:14], 'little')}μg/m³",
+        f"VOC={int.from_bytes(sensors[14:16], 'little')}μg/m³",
+        f"CO₂={int.from_bytes(sensors[16:18], 'little')}ppm",
+    ]
+    if outdoor_raw == 0:
+        result[2] += "（原始值0x00，可能未提供）"
+    result.append(f"传感器扩展数据={hex_bytes(sensors[18:22]) or '无'}")
+    return result
+
+
+def parse_hon_status(
+    payload: bytes, include_trailing_extension: bool = True
+) -> list[str]:
+    result = parse_hon_control(payload, exhaustive=True)
     if len(payload) < 12:
         return result
-    if len(payload) >= 13:
-        current = payload[12] / 2
-        # 室温紧跟目标控制参数，功能位和传感器说明排在其后。
-        result.insert(4, f"室温={current:g}°C")
+    result.extend(parse_hon_sensors(payload))
+    if include_trailing_extension and len(payload) > 34:
+        result.append(f"状态扩展数据={hex_bytes(payload[34:])}")
+    return result
 
-    # The observed hOn status has 32 bytes after the subcommand. These sensor
-    # positions are useful when present, but zero often means unsupported.
-    sensors = payload[12:34]
-    if len(sensors) >= 4 and sensors[3]:
-        result.append(f"故障状态=0x{sensors[3]:02X}")
+
+def parse_hon_big_data(payload: bytes) -> list[str]:
+    if len(payload) < 48:
+        return [
+            f"BigData 数据过短（{max(0, len(payload) - 34)} 字节）",
+            f"BigData 原始数据={hex_bytes(payload[34:])}",
+        ]
+
+    data = payload[34:48]
+
+    def offset_temperature(raw: int, offset: int, step: float = 1.0) -> str:
+        value = raw * step + offset
+        suffix = "（原始值0x00，可能未提供）" if raw == 0 else ""
+        return f"{value:g}°C{suffix}"
+
+    outdoor_status = data[10]
+    component_status = data[11]
+    expansion = int.from_bytes(data[12:14], "big")
+    result = [
+        f"当前功率={int.from_bytes(data[0:2], 'big')}W",
+        f"室内盘管温度={offset_temperature(data[2], -20, 0.5)}",
+        f"室外出风温度={offset_temperature(data[3], -64)}",
+        f"室外盘管温度={offset_temperature(data[4], -64)}",
+        f"室外进风温度={offset_temperature(data[5], -64)}",
+        f"室外除霜温度={offset_temperature(data[6], -64)}",
+        f"压缩机频率={data[7]}Hz",
+        f"压缩机电流={int.from_bytes(data[8:10], 'big') / 10:g}A",
+        f"室外风机={COMPONENT_STATUS_NAMES[outdoor_status & 0x03]}",
+        f"除霜={COMPONENT_STATUS_NAMES[(outdoor_status >> 2) & 0x03]}",
+        f"室外状态保留位=0x{outdoor_status >> 4:X}",
+        f"压缩机={COMPONENT_STATUS_NAMES[component_status & 0x03]}",
+        f"室内风机={COMPONENT_STATUS_NAMES[(component_status >> 2) & 0x03]}",
+        f"四通阀={COMPONENT_STATUS_NAMES[(component_status >> 4) & 0x03]}",
+        f"室内电辅热={COMPONENT_STATUS_NAMES[(component_status >> 6) & 0x03]}",
+        f"电子膨胀阀开度={expansion}/4095（{expansion / 4095 * 100:.2f}%）",
+    ]
+    if len(payload) > 48:
+        result.append(f"BigData 扩展数据={hex_bytes(payload[48:])}")
+    return result
+
+
+def no_data_details(payload: bytes, role: str) -> list[str]:
+    if not payload:
+        return [f"{role}数据=无"]
+    return [f"{role}扩展数据={hex_bytes(payload)}"]
+
+
+def parse_alarm_status(payload: bytes) -> list[str]:
+    if len(payload) < 2:
+        return [
+            f"告警数据长度不足（{len(payload)} 字节）",
+            f"告警原始数据={hex_bytes(payload)}",
+        ]
+
+    alarm_data = payload[2:10]
+    active: list[str] = []
+    for byte_index in range(len(alarm_data) - 1, -1, -1):
+        value = alarm_data[byte_index]
+        for bit in range(8):
+            if not value & (1 << bit):
+                continue
+            alarm_code = (len(alarm_data) - 1 - byte_index) * 8 + bit
+            alarm_name = (
+                HON_ALARM_NAMES[alarm_code]
+                if alarm_code < len(HON_ALARM_NAMES)
+                else "未知告警"
+            )
+            active.append(f"{alarm_code}({alarm_name})")
+
+    result = [
+        f"告警查询标识=0x{int.from_bytes(payload[:2], 'big'):04X}",
+        f"告警位图={hex_bytes(alarm_data) or '无'}",
+        f"告警位数={len(alarm_data) * 8}",
+    ]
+    if len(alarm_data) < 8:
+        result.append(f"告警位图长度不足（应为 8 字节，实际 {len(alarm_data)} 字节）")
+    if len(payload) > 10:
+        result.append(f"告警扩展数据={hex_bytes(payload[10:])}")
+    result.append(
+        "活动告警=无" if not active else "活动告警=" + "、".join(active)
+    )
+    return result
+
+
+def parse_single_parameter_request(command: int, payload: bytes) -> list[str]:
+    parameter_id = command & 0xFF
+    parameter_name = DATA_PARAMETER_NAMES.get(
+        parameter_id, f"未知参数(0x{parameter_id:02X})"
+    )
+    data = payload[2:]
+    parameter_detail = f"目标参数={parameter_name}(0x{parameter_id:02X})"
+    result: list[str] = []
+    if len(data) < 2:
+        result.extend(
+            [
+                parameter_detail,
+                f"参数数据长度不足（{len(data)} 字节）",
+                f"参数原始数据={hex_bytes(data)}",
+            ]
+        )
+        return result
+
+    value = data[1]
+    if parameter_id == 0x01:
+        result.append(f"电源={'开机' if value else '关机'}")
+    elif parameter_id == 0x02:
+        result.append(f"目标温度={16 + value}°C")
+    elif parameter_id == 0x03:
+        result.append(
+            f"纵向摆风={VERTICAL_SWING_NAMES.get(value, f'未知(0x{value:02X})')}"
+        )
+    elif parameter_id == 0x04:
+        result.append(f"模式={MODE_NAMES.get(value, f'未知(0x{value:02X})')}")
+    elif parameter_id == 0x05:
+        result.append(f"风速={FAN_NAMES.get(value, f'未知(0x{value:02X})')}")
+    elif parameter_id == 0x07:
+        result.append(f"温标={'华氏' if value else '摄氏'}")
+    elif parameter_id == 0x0C:
+        result.append(
+            f"横向摆风={HORIZONTAL_SWING_NAMES.get(value, f'未知(0x{value:02X})')}"
+        )
+    elif parameter_id == 0x16:
+        result.append(f"蜂鸣反馈={'关闭' if value else '开启'}")
+    elif parameter_id in DATA_PARAMETER_NAMES:
+        result.append(f"{parameter_name}={switch_state(bool(value))}")
+    else:
+        result.append(f"目标值=0x{value:02X}")
+
+    result.append(parameter_detail)
+    result.append(f"参数保留字节=0x{data[0]:02X}")
+    if len(data) > 2:
+        result.append(f"请求扩展数据={hex_bytes(data[2:])}")
     return result
 
 
@@ -271,64 +616,69 @@ def describe_frame(frame: Frame) -> tuple[str | None, list[str]]:
     payload = frame.payload
     command = frame.subcommand
 
-    if frame.frame_type == 0x73 and not payload:
-        return "查询空调告警状态", []
+    if frame.frame_type == 0x73:
+        return "查询空调告警状态", no_data_details(payload, "请求")
     if frame.frame_type == 0x74:
-        if len(payload) >= 2:
-            alarms = payload[2:]
-            active = [f"{i}:{bit}" for i, value in enumerate(alarms) for bit in range(8) if value & (1 << bit)]
-            return (
-                "空调告警状态响应",
-                ["无活动告警"] if not active else ["活动告警位=" + ",".join(active)],
-            )
-        return "空调告警状态响应", ["告警数据长度不足"]
+        return "空调告警状态响应", parse_alarm_status(payload)
     if frame.frame_type == 0xF7:
         if len(payload) == 4:
             connected = payload[1] == 0
             return "Wi-Fi 模块上报网络状态", [
                 f"网络={'已连接' if connected else f'状态码 0x{payload[1]:02X}'}",
                 f"信号质量={payload[3]}%",
+                f"网络状态保留数据={payload[0]:02X}{payload[2]:02X}",
             ]
-        return "Wi-Fi 模块上报网络状态", [f"未识别的数据长度={len(payload)}"]
-    if frame.frame_type == 0x05 and not payload:
-        return "确认收到上一条消息", []
+        return "Wi-Fi 模块上报网络状态", [
+            f"未识别的数据长度={len(payload)}",
+            f"网络状态原始数据={hex_bytes(payload)}",
+        ]
+    if frame.frame_type == 0x05:
+        return "确认收到上一条消息", no_data_details(payload, "响应")
     if frame.frame_type == 0xFC:
-        return "查询管理信息", []
+        return "查询管理信息", no_data_details(payload, "请求")
     if frame.frame_type == 0xFD:
-        return "管理信息响应", [f"管理数据={hex_bytes(payload)}"] if payload else []
+        return "管理信息响应", [
+            f"管理数据={hex_bytes(payload) if payload else '无'}"
+        ]
 
     if frame.frame_type == 0x01:
         if command == 0x4D01:
-            return "查询 hOn 常规运行状态", []
+            return "查询 hOn 常规运行状态", no_data_details(payload[2:], "请求")
         if command == 0x4DFE:
-            return "查询 hOn BigData 扩展状态", []
-        if command == 0x5D01:
-            if len(payload) >= 4:
-                return "设置空调电源", [f"电源={'开机' if payload[3] else '关机'}"]
-            return "设置空调电源", ["命令数据长度不足"]
+            return "查询 hOn BigData 扩展状态", no_data_details(payload[2:], "请求")
+        if command is not None and command >> 8 == 0x5D:
+            parameter_name = DATA_PARAMETER_NAMES.get(command & 0xFF)
+            title = (
+                (
+                    "设置空调电源"
+                    if command & 0xFF == 0x01
+                    else f"设置{parameter_name}"
+                )
+                if parameter_name is not None
+                else "设置 hOn 单项参数"
+            )
+            return title, parse_single_parameter_request(command, payload)
         if command == 0x6001:
-            return "设置 hOn 组合运行参数", parse_hon_control(payload)
+            details = parse_hon_control(payload, exhaustive=True)
+            if len(payload) > 12:
+                details.append(f"请求扩展数据={hex_bytes(payload[12:])}")
+            return "设置 hOn 组合运行参数", details
 
     if frame.frame_type in (0x02, 0x06):
         if command == 0x6D01:
             return "hOn 常规运行状态响应", parse_hon_status(payload)
         if command == 0x7D01:
-            details = parse_hon_status(payload)
-            if len(payload) >= 48:
-                big_data = payload[34:48]
-                power_watts = int.from_bytes(big_data[:2], "big")
-                coil_temperature = big_data[2] / 2 - 20
-                details.extend(
-                    [
-                        f"当前功率={power_watts}W",
-                        f"室内盘管温度={coil_temperature:g}°C",
-                        f"压缩机频率={big_data[5]}Hz",
-                        f"压缩机电流={big_data[6]}A",
-                    ]
-                )
+            details = parse_hon_status(payload, include_trailing_extension=False)
+            details.extend(parse_hon_big_data(payload))
             return "hOn BigData 扩展状态响应", details
-        if command == 0x5D01:
-            return "设置电源响应", parse_hon_status(payload)
+        if command is not None and command >> 8 == 0x5D:
+            parameter_name = DATA_PARAMETER_NAMES.get(command & 0xFF)
+            title = (
+                f"设置{parameter_name}响应"
+                if parameter_name is not None
+                else "设置 hOn 单项参数响应"
+            )
+            return title, parse_hon_status(payload)
         if command == 0x6001:
             return "设置组合参数响应", parse_hon_status(payload)
 
