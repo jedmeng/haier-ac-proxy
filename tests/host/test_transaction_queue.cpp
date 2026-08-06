@@ -26,6 +26,17 @@ void test_reserved_slots_reject_ha() {
                         static_cast<int>(queue.enqueue(make_transaction(TransactionOrigin::WIFI, 4))));
 }
 
+void test_reserved_slots_also_reject_active_polling() {
+  TransactionQueue queue;
+  queue.configure(4, 2);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(AdmissionResult::ACCEPTED),
+                        static_cast<int>(queue.enqueue(make_transaction(TransactionOrigin::WIFI, 1))));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(AdmissionResult::ACCEPTED),
+                        static_cast<int>(queue.enqueue(make_transaction(TransactionOrigin::POLL, 2))));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(AdmissionResult::BUSY),
+                        static_cast<int>(queue.enqueue(make_transaction(TransactionOrigin::POLL, 3))));
+}
+
 void test_queue_is_fifo() {
   TransactionQueue queue;
   queue.configure(4, 1);
@@ -47,6 +58,7 @@ void test_deadline_wrap_safe() {
 
 void run_transaction_queue_tests() {
   RUN_TEST(test_reserved_slots_reject_ha);
+  RUN_TEST(test_reserved_slots_also_reject_active_polling);
   RUN_TEST(test_queue_is_fifo);
   RUN_TEST(test_deadline_wrap_safe);
 }

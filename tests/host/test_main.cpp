@@ -8,6 +8,7 @@ void run_capture_manager_tests();
 void run_transaction_queue_tests();
 void run_interceptor_tests();
 void run_protocol_adapter_tests();
+void run_hon_poll_scheduler_tests();
 void run_uart_proxy_tests();
 
 int main(int, char **) {
@@ -20,6 +21,7 @@ int main(int, char **) {
   run_transaction_queue_tests();
   run_interceptor_tests();
   run_protocol_adapter_tests();
+  run_hon_poll_scheduler_tests();
   run_uart_proxy_tests();
   return UNITY_END();
 }

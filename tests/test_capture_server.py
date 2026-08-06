@@ -244,6 +244,17 @@ def make_batch(batch_id: str, records: list[dict[str, object]]) -> bytes:
     digest = hashlib.sha256(canonical).hexdigest()
     return canonical[:-1] + f',"payload_sha256":"{digest}"}}'.encode()
 
+def test_poll_origin_is_displayed_as_proxy_direction() -> None:
+    request = make_record(1, 1, "wifi_module", "request", "wifi_to_ac")
+    request["origin"] = "proxy_poll"
+    response = make_record(2, 1, "wifi_module", "response", "ac_to_wifi")
+    response["origin"] = "proxy_poll"
+    assert capture_server.CapturePrinter._direction(request) == "proxy>ac"
+    assert capture_server.CapturePrinter._direction(response) == "ac>proxy"
+    printer = capture_server.CapturePrinter()
+    exchange = printer._exchange_for("device", "session", request)
+    assert exchange.initiator == "proxy_poll"
+
 
 def uploaded_record(
     sequence: int,

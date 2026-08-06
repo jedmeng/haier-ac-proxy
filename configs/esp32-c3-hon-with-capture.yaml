@@ -17,6 +17,12 @@ uart_proxy:
   protocol: hon
   queue_capacity: 8
   wifi_reserved_slots: 2
+  polling:
+    enabled: true
+    regular_status_interval: 10s
+    extended_status_interval: 120s
+    management_info_interval: 10s
+    alarm_status_interval: 10s
   filters:
     - id: observe_known_status
       priority: 10
@@ -51,6 +57,50 @@ sensor:
       name: UART Proxy Capture Dropped Records
     ha_timeouts:
       name: UART Proxy HA Timeouts
+    target_humidity:
+      name: Haier Target Humidity
+    room_temperature:
+      name: Haier Room Temperature
+    room_humidity:
+      name: Haier Room Humidity
+    outdoor_temperature:
+      name: Haier Outdoor Temperature
+    total_cleaning_time:
+      name: Haier Total Cleaning Time
+    indoor_pm25:
+      name: Haier Indoor PM2.5
+    outdoor_pm25:
+      name: Haier Outdoor PM2.5
+    formaldehyde:
+      name: Haier Formaldehyde
+    voc:
+      name: Haier VOC
+    co2:
+      name: Haier CO2
+    power:
+      name: Haier Current Power
+    indoor_coil_temperature:
+      name: Haier Indoor Coil Temperature
+    outdoor_out_air_temperature:
+      name: Haier Outdoor Out Air Temperature
+    outdoor_coil_temperature:
+      name: Haier Outdoor Coil Temperature
+    outdoor_in_air_temperature:
+      name: Haier Outdoor In Air Temperature
+    outdoor_defrost_temperature:
+      name: Haier Outdoor Defrost Temperature
+    compressor_frequency:
+      name: Haier Compressor Frequency
+    compressor_current:
+      name: Haier Compressor Current
+    expansion_valve_raw:
+      name: Haier Expansion Valve Raw
+    expansion_valve_percent:
+      name: Haier Expansion Valve Opening
+    active_alarm_count:
+      name: Haier Active Alarm Count
+    network_signal_quality:
+      name: Factory Wi-Fi Signal Quality
 
 text_sensor:
   - platform: uart_proxy
@@ -63,3 +113,119 @@ text_sensor:
       name: UART Proxy Climate Readiness
     capture_upload_state:
       name: UART Proxy Capture Upload State
+    protocol_mode:
+      name: Haier Protocol Mode
+    special_mode:
+      name: Haier Special Mode
+    vertical_airflow:
+      name: Haier Vertical Airflow State
+    horizontal_airflow:
+      name: Haier Horizontal Airflow State
+    human_sensing_mode:
+      name: Haier Human Sensing Mode
+    temperature_scale:
+      name: Haier Temperature Scale
+    pm25_level:
+      name: Haier PM2.5 Level
+    air_quality:
+      name: Haier Air Quality
+    human_presence:
+      name: Haier Human Presence
+    ac_type:
+      name: Haier AC Type
+    error_status:
+      name: Haier Error Status
+    operation_source:
+      name: Haier Operation Source
+    homekit_mode:
+      name: Haier HomeKit Mode
+    cleaning_status:
+      name: Haier Cleaning Status
+    outdoor_fan_status:
+      name: Haier Outdoor Fan Status
+    defrost_status:
+      name: Haier Defrost Status
+    compressor_status:
+      name: Haier Compressor Status
+    indoor_fan_status:
+      name: Haier Indoor Fan Status
+    four_way_valve_status:
+      name: Haier Four-way Valve Status
+    indoor_electric_heating_status:
+      name: Haier Indoor Electric Heating Status
+    active_alarms:
+      name: Haier Active Alarms
+    alarm_bitmap:
+      name: Haier Alarm Bitmap
+    control_reserved:
+      name: Haier Control Reserved Data
+    sensor_reserved:
+      name: Haier Sensor Reserved Data
+    sensor_extension:
+      name: Haier Sensor Extension Data
+    big_data_reserved:
+      name: Haier BigData Reserved Data
+    management_data:
+      name: Haier Management Data
+    network_state:
+      name: Factory Wi-Fi Network State
+    network_reserved:
+      name: Factory Wi-Fi Network Reserved Data
+
+binary_sensor:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    intelligence:
+      name: Haier Intelligence
+    pmv:
+      name: Haier PMV Comfort
+    electric_heating:
+      name: Haier Electric Heating Control
+    remote_lock:
+      name: Haier Remote Lock
+    filter_replacement:
+      name: Haier Filter Replacement
+    fresh_air:
+      name: Haier Fresh Air
+    humidification:
+      name: Haier Humidification
+    pm25_cleaning:
+      name: Haier PM2.5 Cleaning
+    formaldehyde_cleaning:
+      name: Haier Formaldehyde Cleaning
+    light:
+      name: Haier Light State
+    energy_saving:
+      name: Haier Energy Saving
+    error_confirmation:
+      name: Haier Error Confirmation
+
+switch:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    display:
+      name: Haier Display
+    health_mode:
+      name: Haier Health Mode
+    quiet_mode:
+      name: Haier Quiet Mode
+    beeper:
+      name: Haier Beeper
+
+button:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    self_cleaning:
+      name: Start Haier Self Cleaning
+    steri_cleaning:
+      name: Start Haier Steri Cleaning
+    reset_cleaning_time:
+      name: Reset Haier Cleaning Time
+
+select:
+  - platform: uart_proxy
+    uart_proxy_id: haier_proxy
+    vertical_airflow:
+      name: Haier Vertical Airflow
+    horizontal_airflow:
+      name: Haier Horizontal Airflow

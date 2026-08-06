@@ -76,7 +76,7 @@
 | `data_base64` | 解码后 1–128 个实际跨代理传输的 wire bytes |
 | `dropped_before` | 非负；大于零表示此记录前设备侧证据不完整 |
 | `flags` | integer bitmask；未知 bit 必须可忽略 |
-| `origin` | `relay` / `filter_modified` / `ha_bypass` |
+| `origin` | `relay` / `filter_modified` / `ha_bypass` / `proxy_poll` |
 | `exchange_sequence` | 方向状态机推断的交换编号；同一请求/响应共享编号 |
 | `transaction_sequence` | 0 表示没有代理事务关联；非零值关联帧代理 FIFO |
 | `payload_sha256` | 对不含 digest/attempt 的规范化 payload 计算 |

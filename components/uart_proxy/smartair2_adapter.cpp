@@ -74,9 +74,12 @@ ResponseDisposition Smartair2Adapter::classify_ac_frame(const ParsedFrame &ac_fr
   // SMART_STATUS 可作为控制后的状态确认；其他键不一致时不武断归属。
   if (active->request_key != ac_frame.subcommand && ac_frame.subcommand != SMART_STATUS)
     return ResponseDisposition::AMBIGUOUS;
-  return active->origin == TransactionOrigin::HOME_ASSISTANT
-             ? ResponseDisposition::MATCH_ACTIVE_HA_RESPONSE
-             : ResponseDisposition::MATCH_ACTIVE_WIFI_RESPONSE;
+  if (active->origin == TransactionOrigin::HOME_ASSISTANT)
+    return ResponseDisposition::MATCH_ACTIVE_HA_RESPONSE;
+  if (active->origin == TransactionOrigin::POLL)
+    return ResponseDisposition::MATCH_ACTIVE_POLL_RESPONSE;
+  return active->origin == TransactionOrigin::WIFI ? ResponseDisposition::MATCH_ACTIVE_WIFI_RESPONSE
+                                                   : ResponseDisposition::UNRELATED;
 }
 
 void Smartair2Adapter::observe_status_(const ParsedFrame &frame) {
@@ -102,9 +105,11 @@ void Smartair2Adapter::observe_status_(const ParsedFrame &frame) {
 
 CommandResult Smartair2Adapter::build_climate_transaction(const ClimateCommand &command, WireBuffer &out,
                                                            uint16_t &request_key) const {
+  if (command.has_preset)
+    return CommandResult::UNSUPPORTED;
   // SmartAir2 开/关有独立命令，可以在尚未拿到状态模板时使用。
   if (command.has_power && !command.has_target_temperature && !command.has_mode && !command.has_fan_mode &&
-      !command.has_swing_mode) {
+      !command.has_swing_mode && !command.has_preset) {
     request_key = command.power ? SMART_POWER_ON : SMART_POWER_OFF;
     const uint8_t payload[] = {static_cast<uint8_t>(request_key >> 8U), static_cast<uint8_t>(request_key & 0xFFU)};
     return codec_.encode(0x01, {payload, sizeof(payload)}, last_crc_, out) == DecodeResult::VALID

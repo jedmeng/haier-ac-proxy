@@ -836,11 +836,17 @@ class CapturePrinter:
         key = (device, session, sequence)
         exchange = self._exchanges.get(key)
         if exchange is None:
+            origin = str(record.get("origin", ""))
+            initiator = (
+                origin
+                if origin in {"ha_bypass", "proxy_poll"}
+                else str(record.get("initiator", "?"))
+            )
             exchange = PendingExchange(
                 device=device,
                 session=session,
                 sequence=sequence,
-                initiator=str(record.get("initiator", "?")),
+                initiator=initiator,
                 items=[],
             )
             self._exchanges[key] = exchange
@@ -943,7 +949,7 @@ class CapturePrinter:
             "wifi_to_ac": "wifi>ac",
             "ac_to_wifi": "ac>wifi",
         }.get(str(record.get("direction")), str(record.get("direction", "?")))
-        if record.get("origin") == "ha_bypass":
+        if record.get("origin") in {"ha_bypass", "proxy_poll"}:
             direction = "proxy>ac" if direction == "wifi>ac" else "ac>proxy"
         return direction
 
@@ -1020,6 +1026,8 @@ class CapturePrinter:
         initiator = {
             "wifi_module": "Wi-Fi 发起",
             "air_conditioner": "空调发起",
+            "ha_bypass": "Home Assistant 发起",
+            "proxy_poll": "代理轮询发起",
         }.get(exchange.initiator, exchange.initiator)
         status = CapturePrinter._exchange_status(exchange)
         print(

@@ -96,12 +96,38 @@ climate::ClimateSwingMode swing_from_common(uint8_t swing) {
   }
 }
 
+uint8_t preset_to_common(climate::ClimatePreset preset) {
+  switch (preset) {
+    case climate::CLIMATE_PRESET_BOOST:
+      return 1;
+    case climate::CLIMATE_PRESET_SLEEP:
+      return 2;
+    case climate::CLIMATE_PRESET_AWAY:
+      return 3;
+    default:
+      return 0;
+  }
+}
+
+climate::ClimatePreset preset_from_common(uint8_t preset) {
+  switch (preset) {
+    case 1:
+      return climate::CLIMATE_PRESET_BOOST;
+    case 2:
+      return climate::CLIMATE_PRESET_SLEEP;
+    case 3:
+      return climate::CLIMATE_PRESET_AWAY;
+    default:
+      return climate::CLIMATE_PRESET_NONE;
+  }
+}
+
 bool same_snapshot(const ClimateStateSnapshot &left, const ClimateStateSnapshot &right) {
   // 温度使用小容差比较，避免浮点表示差异导致 Home Assistant 重复发布。
   return left.ready == right.ready && left.power == right.power &&
          std::fabs(left.target_temperature - right.target_temperature) < 0.01F &&
          std::fabs(left.current_temperature - right.current_temperature) < 0.01F && left.mode == right.mode &&
-         left.fan_mode == right.fan_mode && left.swing_mode == right.swing_mode;
+         left.fan_mode == right.fan_mode && left.swing_mode == right.swing_mode && left.preset == right.preset;
 }
 
 }  // namespace
@@ -128,6 +154,8 @@ void UartProxyClimate::publish_snapshot_(const ClimateStateSnapshot &snapshot) {
   current_temperature = snapshot.current_temperature;
   fan_mode = fan_from_common(snapshot.fan_mode);
   swing_mode = swing_from_common(snapshot.swing_mode);
+  if (parent_ != nullptr && parent_->is_hon())
+    preset = preset_from_common(snapshot.preset);
   last_snapshot_ = snapshot;
   published_ = true;
   publish_state();
@@ -149,6 +177,11 @@ climate::ClimateTraits UartProxyClimate::traits() {
   traits.add_supported_swing_mode(climate::CLIMATE_SWING_VERTICAL);
   traits.add_supported_swing_mode(climate::CLIMATE_SWING_HORIZONTAL);
   traits.add_supported_swing_mode(climate::CLIMATE_SWING_BOTH);
+  if (parent_ != nullptr && parent_->is_hon()) {
+    traits.add_supported_preset(climate::CLIMATE_PRESET_BOOST);
+    traits.add_supported_preset(climate::CLIMATE_PRESET_SLEEP);
+    traits.add_supported_preset(climate::CLIMATE_PRESET_AWAY);
+  }
   traits.set_visual_min_temperature(16.0F);
   traits.set_visual_max_temperature(30.0F);
   traits.set_visual_target_temperature_step(0.5F);
@@ -181,6 +214,10 @@ void UartProxyClimate::control(const climate::ClimateCall &call) {
   if (call.get_swing_mode().has_value()) {
     command.has_swing_mode = true;
     command.swing_mode = swing_to_common(*call.get_swing_mode());
+  }
+  if (call.get_preset().has_value() && parent_->is_hon()) {
+    command.has_preset = true;
+    command.preset = preset_to_common(*call.get_preset());
   }
   const AdmissionResult result = parent_->submit_climate_command(command);
   // 控制调用不阻塞等待空调响应；队列拒绝只通过日志和诊断计数暴露。

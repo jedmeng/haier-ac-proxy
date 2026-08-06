@@ -30,6 +30,11 @@ CONF_FRAME_TIMEOUT = "frame_timeout"
 CONF_RESPONSE_TIMEOUT = "response_timeout"
 CONF_PASSTHROUGH_GUARD_TIME = "passthrough_guard_time"
 CONF_DIAGNOSTIC_UPDATE_INTERVAL = "diagnostic_update_interval"
+CONF_POLLING = "polling"
+CONF_REGULAR_STATUS_INTERVAL = "regular_status_interval"
+CONF_EXTENDED_STATUS_INTERVAL = "extended_status_interval"
+CONF_MANAGEMENT_INFO_INTERVAL = "management_info_interval"
+CONF_ALARM_STATUS_INTERVAL = "alarm_status_interval"
 CONF_CAPTURE = "capture"
 CONF_SESSION_LABEL = "session_label"
 CONF_LOG = "log"
@@ -63,6 +68,13 @@ FilterAction = uart_proxy_ns.enum("FilterAction", True)
 DiagnosticMetric = uart_proxy_ns.enum("DiagnosticMetric", True)
 DiagnosticText = uart_proxy_ns.enum("DiagnosticText", True)
 CaptureLogMode = uart_proxy_ns.enum("CaptureLogMode", True)
+HonNumericMetric = uart_proxy_ns.enum("HonNumericMetric", True)
+HonTextMetric = uart_proxy_ns.enum("HonTextMetric", True)
+HonBinaryMetric = uart_proxy_ns.enum("HonBinaryMetric", True)
+HonSwitchFeature = uart_proxy_ns.enum("HonSwitchFeature", True)
+HonButtonAction = uart_proxy_ns.enum("HonButtonAction", True)
+HonSelectFeature = uart_proxy_ns.enum("HonSelectFeature", True)
+HonPollKind = uart_proxy_ns.enum("HonPollKind", True)
 
 PROTOCOLS = {
     # 协议在编译期静态选择；这里的字符串必须与 C++ AdapterKey 映射一致。
@@ -78,7 +90,23 @@ CAPTURE_LOG_MODES = {
     "full": CaptureLogMode.FULL,
     "compact": CaptureLogMode.COMPACT,
 }
+HON_POLL_KINDS = {
+    CONF_REGULAR_STATUS_INTERVAL: HonPollKind.REGULAR_STATUS,
+    CONF_EXTENDED_STATUS_INTERVAL: HonPollKind.EXTENDED_STATUS,
+    CONF_MANAGEMENT_INFO_INTERVAL: HonPollKind.MANAGEMENT_INFO,
+    CONF_ALARM_STATUS_INTERVAL: HonPollKind.ALARM_STATUS,
+}
 FORBIDDEN_HEADERS = {"host", "content-length", "content-type"}
+
+
+def validate_hon_child(config, parent_key):
+    """Ensure hOn-only entity platforms are attached to an hOn proxy."""
+    path = fv.full_config.get().get_path_for_id(config[parent_key])[:-1]
+    hub = fv.full_config.get().get_config_for_path(path)
+    protocol = hub.get(CONF_PROTOCOL)
+    if protocol is None or str(protocol).split("::")[-1].lower() != "hon":
+        raise cv.Invalid("uart_proxy hOn entities require protocol: hon")
+    return config
 
 
 def _milliseconds(value) -> int:
@@ -234,6 +262,21 @@ CAPTURE_SCHEMA = cv.Schema(
     }
 )
 
+POLL_INTERVAL = cv.All(
+    cv.positive_time_period_milliseconds,
+    _time_range(0, 86400000),
+)
+
+HON_POLLING_SCHEMA = cv.Schema(
+    {
+        cv.Optional(CONF_ENABLED, default=True): cv.boolean,
+        cv.Optional(CONF_REGULAR_STATUS_INTERVAL, default="10s"): POLL_INTERVAL,
+        cv.Optional(CONF_EXTENDED_STATUS_INTERVAL, default="120s"): POLL_INTERVAL,
+        cv.Optional(CONF_MANAGEMENT_INFO_INTERVAL, default="10s"): POLL_INTERVAL,
+        cv.Optional(CONF_ALARM_STATUS_INTERVAL, default="10s"): POLL_INTERVAL,
+    }
+)
+
 
 def _validate_filter(config):
     """执行单条规则内部、仅靠字段 schema 无法表达的交叉校验。"""
@@ -261,6 +304,10 @@ def _validate_hub(config):
         raise cv.Invalid("frame_timeout must be greater than inter_byte_timeout")
     if CONF_FILTERS in config and CONF_PROTOCOL not in config:
         raise cv.Invalid("filters require an explicitly configured protocol adapter")
+    if CONF_POLLING in config:
+        protocol = config.get(CONF_PROTOCOL)
+        if protocol is None or str(protocol).split("::")[-1].lower() != "hon":
+            raise cv.Invalid("polling requires protocol: hon")
     if CONF_CAPTURE in config:
         capture = config[CONF_CAPTURE]
         if CONF_UPLOAD in capture:
@@ -315,6 +362,7 @@ CONFIG_SCHEMA = cv.All(
                 cv.positive_time_period_milliseconds,
                 _time_range(250, 60000),
             ),
+            cv.Optional(CONF_POLLING): HON_POLLING_SCHEMA,
             cv.Optional(CONF_FILTERS): cv.All(
                 cv.ensure_list(cv.All(FILTER_SCHEMA, _validate_filter)),
                 cv.Length(max=32),
@@ -422,6 +470,15 @@ async def to_code(config):
             _milliseconds(config[CONF_DIAGNOSTIC_UPDATE_INTERVAL])
         )
     )
+    polling = config.get(CONF_POLLING)
+    if polling is not None:
+        cg.add(var.set_hon_polling_enabled(polling[CONF_ENABLED]))
+        for interval_key, kind in HON_POLL_KINDS.items():
+            cg.add(
+                var.set_hon_poll_interval(
+                    kind, _milliseconds(polling[interval_key])
+                )
+            )
 
     for order, rule in enumerate(config.get(CONF_FILTERS, [])):
         # 规则使用 begin/set/commit 分步构造，避免 codegen 直接生成大型聚合初始化器。

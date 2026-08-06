@@ -1,0 +1,117 @@
+packages:
+  common: !include common.yaml
+
+esphome:
+  name: config-valid-hon-entities
+
+uart_proxy:
+  id: proxy
+  ac_uart_id: ac_uart
+  wifi_uart_id: factory_wifi_uart
+  protocol: hon
+  polling:
+    regular_status_interval: 10s
+    extended_status_interval: 120s
+    management_info_interval: 0s
+    alarm_status_interval: 10s
+
+climate:
+  - platform: uart_proxy
+    uart_proxy_id: proxy
+    name: Haier Climate
+
+sensor:
+  - platform: uart_proxy
+    uart_proxy_id: proxy
+    target_humidity: {name: Target Humidity}
+    room_temperature: {name: Room Temperature}
+    room_humidity: {name: Room Humidity}
+    outdoor_temperature: {name: Outdoor Temperature}
+    total_cleaning_time: {name: Total Cleaning Time}
+    indoor_pm25: {name: Indoor PM2.5}
+    outdoor_pm25: {name: Outdoor PM2.5}
+    formaldehyde: {name: Formaldehyde}
+    voc: {name: VOC}
+    co2: {name: CO2}
+    power: {name: Power}
+    indoor_coil_temperature: {name: Indoor Coil Temperature}
+    outdoor_out_air_temperature: {name: Outdoor Out Air Temperature}
+    outdoor_coil_temperature: {name: Outdoor Coil Temperature}
+    outdoor_in_air_temperature: {name: Outdoor In Air Temperature}
+    outdoor_defrost_temperature: {name: Outdoor Defrost Temperature}
+    compressor_frequency: {name: Compressor Frequency}
+    compressor_current: {name: Compressor Current}
+    expansion_valve_raw: {name: Expansion Valve Raw}
+    expansion_valve_percent: {name: Expansion Valve Percent}
+    active_alarm_count: {name: Active Alarm Count}
+    network_signal_quality: {name: Network Signal Quality}
+
+text_sensor:
+  - platform: uart_proxy
+    uart_proxy_id: proxy
+    protocol_mode: {name: Protocol Mode}
+    special_mode: {name: Special Mode}
+    vertical_airflow: {name: Vertical Airflow State}
+    horizontal_airflow: {name: Horizontal Airflow State}
+    human_sensing_mode: {name: Human Sensing Mode}
+    temperature_scale: {name: Temperature Scale}
+    pm25_level: {name: PM2.5 Level}
+    air_quality: {name: Air Quality}
+    human_presence: {name: Human Presence}
+    ac_type: {name: AC Type}
+    error_status: {name: Error Status}
+    operation_source: {name: Operation Source}
+    homekit_mode: {name: HomeKit Mode}
+    cleaning_status: {name: Cleaning Status}
+    outdoor_fan_status: {name: Outdoor Fan Status}
+    defrost_status: {name: Defrost Status}
+    compressor_status: {name: Compressor Status}
+    indoor_fan_status: {name: Indoor Fan Status}
+    four_way_valve_status: {name: Four-way Valve Status}
+    indoor_electric_heating_status: {name: Electric Heating Status}
+    active_alarms: {name: Active Alarms}
+    alarm_bitmap: {name: Alarm Bitmap}
+    control_reserved: {name: Control Reserved}
+    sensor_reserved: {name: Sensor Reserved}
+    sensor_extension: {name: Sensor Extension}
+    big_data_reserved: {name: BigData Reserved}
+    management_data: {name: Management Data}
+    network_state: {name: Network State}
+    network_reserved: {name: Network Reserved Data}
+
+binary_sensor:
+  - platform: uart_proxy
+    uart_proxy_id: proxy
+    intelligence: {name: Intelligence}
+    pmv: {name: PMV}
+    electric_heating: {name: Electric Heating}
+    remote_lock: {name: Remote Lock}
+    filter_replacement: {name: Filter Replacement}
+    fresh_air: {name: Fresh Air}
+    humidification: {name: Humidification}
+    pm25_cleaning: {name: PM2.5 Cleaning}
+    formaldehyde_cleaning: {name: Formaldehyde Cleaning}
+    light: {name: Light}
+    energy_saving: {name: Energy Saving}
+    error_confirmation: {name: Error Confirmation}
+
+switch:
+  - platform: uart_proxy
+    uart_proxy_id: proxy
+    display: {name: Display}
+    health_mode: {name: Health Mode}
+    quiet_mode: {name: Quiet Mode}
+    beeper: {name: Beeper}
+
+button:
+  - platform: uart_proxy
+    uart_proxy_id: proxy
+    self_cleaning: {name: Self Cleaning}
+    steri_cleaning: {name: Steri Cleaning}
+    reset_cleaning_time: {name: Reset Cleaning Time}
+
+select:
+  - platform: uart_proxy
+    uart_proxy_id: proxy
+    vertical_airflow: {name: Vertical Airflow}
+    horizontal_airflow: {name: Horizontal Airflow}

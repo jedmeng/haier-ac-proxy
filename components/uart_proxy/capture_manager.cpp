@@ -14,7 +14,7 @@ static const char *const TAG = "uart_proxy.capture";
 #endif
 
 const char *capture_log_direction_name(Direction direction, CaptureOrigin origin) {
-  if (origin == CaptureOrigin::HOME_ASSISTANT)
+  if (origin == CaptureOrigin::HOME_ASSISTANT || origin == CaptureOrigin::POLL)
     return direction == Direction::WIFI_TO_AC ? "proxy>ac" : "ac>proxy";
   return direction == Direction::WIFI_TO_AC ? "wifi>ac" : "ac>wifi";
 }

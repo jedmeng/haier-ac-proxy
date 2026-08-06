@@ -74,10 +74,10 @@ enum class CaptureRole : uint8_t { REQUEST, RESPONSE };
 
 // 事务来源决定仲裁和响应路由：
 // WIFI 为原厂模块请求，HOME_ASSISTANT 为旁路控制，RAW 为无法识别但需保守透传的数据。
-enum class TransactionOrigin : uint8_t { WIFI, HOME_ASSISTANT, RAW };
+enum class TransactionOrigin : uint8_t { WIFI, HOME_ASSISTANT, POLL, RAW };
 
 // 抓包 origin 记录“为什么产生这次写出”，用于离线区分转发、修改和 HA 注入。
-enum class CaptureOrigin : uint8_t { RELAY, FILTER_MODIFIED, HOME_ASSISTANT };
+enum class CaptureOrigin : uint8_t { RELAY, FILTER_MODIFIED, HOME_ASSISTANT, POLL };
 
 constexpr Direction direction_for_capture(CaptureInitiator initiator, CaptureRole role) {
   const bool wifi_to_ac =
@@ -102,6 +102,7 @@ enum class DecodeResult : uint8_t {
 enum class ResponseDisposition : uint8_t {
   MATCH_ACTIVE_WIFI_RESPONSE,
   MATCH_ACTIVE_HA_RESPONSE,
+  MATCH_ACTIVE_POLL_RESPONSE,
   UNSOLICITED_STATUS,
   UNRELATED,
   AMBIGUOUS,
@@ -141,6 +142,8 @@ struct ClimateStateSnapshot {
   uint8_t mode{0};
   uint8_t fan_mode{0};
   uint8_t swing_mode{0};
+  // hOn preset: 0=none, 1=boost, 2=sleep, 3=away/ten-degree.
+  uint8_t preset{0};
 };
 
 // 使用 has_* 区分“字段未设置”与“字段被明确设置为 false/0”，便于组合部分更新。
@@ -155,6 +158,114 @@ struct ClimateCommand {
   uint8_t fan_mode{0};
   bool has_swing_mode{false};
   uint8_t swing_mode{0};
+  bool has_preset{false};
+  uint8_t preset{0};
+};
+
+// hOn-specific state is kept as fixed protocol blocks. This preserves every
+// received bit without allocating in the UART path; entity-facing conversion
+// happens later from the polling components.
+struct HonStateSnapshot {
+  bool status_ready{false};
+  bool sensors_ready{false};
+  bool big_data_ready{false};
+  bool alarm_ready{false};
+  bool network_ready{false};
+  bool management_ready{false};
+  std::array<uint8_t, 10> control{};
+  std::array<uint8_t, 18> sensors{};
+  std::array<uint8_t, 4> sensor_extension{};
+  std::array<uint8_t, 14> big_data{};
+  std::array<uint8_t, 8> alarms{};
+  std::array<uint8_t, 4> network{};
+  std::array<uint8_t, 16> management{};
+  uint8_t management_size{0};
+  uint32_t status_revision{0};
+  uint32_t alarm_revision{0};
+};
+
+enum class HonNumericMetric : uint8_t {
+  TARGET_HUMIDITY,
+  ROOM_TEMPERATURE,
+  ROOM_HUMIDITY,
+  OUTDOOR_TEMPERATURE,
+  TOTAL_CLEANING_TIME,
+  INDOOR_PM25,
+  OUTDOOR_PM25,
+  FORMALDEHYDE,
+  VOC,
+  CO2,
+  POWER,
+  INDOOR_COIL_TEMPERATURE,
+  OUTDOOR_OUT_AIR_TEMPERATURE,
+  OUTDOOR_COIL_TEMPERATURE,
+  OUTDOOR_IN_AIR_TEMPERATURE,
+  OUTDOOR_DEFROST_TEMPERATURE,
+  COMPRESSOR_FREQUENCY,
+  COMPRESSOR_CURRENT,
+  EXPANSION_VALVE_RAW,
+  EXPANSION_VALVE_PERCENT,
+  ACTIVE_ALARM_COUNT,
+  NETWORK_SIGNAL_QUALITY,
+};
+
+enum class HonTextMetric : uint8_t {
+  PROTOCOL_MODE,
+  SPECIAL_MODE,
+  VERTICAL_AIRFLOW,
+  HORIZONTAL_AIRFLOW,
+  HUMAN_SENSING_MODE,
+  TEMPERATURE_SCALE,
+  PM25_LEVEL,
+  AIR_QUALITY,
+  HUMAN_PRESENCE,
+  AC_TYPE,
+  ERROR_STATUS,
+  OPERATION_SOURCE,
+  HOMEKIT_MODE,
+  CLEANING_STATUS,
+  OUTDOOR_FAN_STATUS,
+  DEFROST_STATUS,
+  COMPRESSOR_STATUS,
+  INDOOR_FAN_STATUS,
+  FOUR_WAY_VALVE_STATUS,
+  INDOOR_ELECTRIC_HEATING_STATUS,
+  ACTIVE_ALARMS,
+  ALARM_BITMAP,
+  CONTROL_RESERVED,
+  SENSOR_RESERVED,
+  SENSOR_EXTENSION,
+  BIG_DATA_RESERVED,
+  MANAGEMENT_DATA,
+  NETWORK_STATE,
+  NETWORK_RESERVED,
+};
+
+enum class HonBinaryMetric : uint8_t {
+  INTELLIGENCE,
+  PMV,
+  ELECTRIC_HEATING,
+  REMOTE_LOCK,
+  FILTER_REPLACEMENT,
+  FRESH_AIR,
+  HUMIDIFICATION,
+  PM25_CLEANING,
+  FORMALDEHYDE_CLEANING,
+  LIGHT,
+  ENERGY_SAVING,
+  ERROR_CONFIRMATION,
+};
+
+enum class HonSwitchFeature : uint8_t { DISPLAY, HEALTH_MODE, QUIET_MODE, BEEPER };
+enum class HonButtonAction : uint8_t { SELF_CLEANING, STERI_CLEANING, RESET_CLEANING_TIME };
+enum class HonSelectFeature : uint8_t { VERTICAL_AIRFLOW, HORIZONTAL_AIRFLOW };
+enum class HonPollKind : uint8_t { REGULAR_STATUS, EXTENDED_STATUS, MANAGEMENT_INFO, ALARM_STATUS, COUNT };
+
+struct HonFeatureCommand {
+  enum class Kind : uint8_t { SWITCH, BUTTON, SELECT };
+  Kind kind{Kind::SWITCH};
+  uint8_t feature{0};
+  uint8_t value{0};
 };
 
 }  // namespace esphome::uart_proxy

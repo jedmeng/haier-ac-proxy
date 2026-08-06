@@ -93,6 +93,8 @@ const char *capture_origin_name(CaptureOrigin origin) {
       return "filter_modified";
     case CaptureOrigin::HOME_ASSISTANT:
       return "ha_bypass";
+    case CaptureOrigin::POLL:
+      return "proxy_poll";
   }
   return "relay";
 }

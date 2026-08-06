@@ -328,6 +328,10 @@ void test_capture_log_direction_distinguishes_relay_and_proxy_transactions() {
                            capture_log_direction_name(Direction::WIFI_TO_AC, CaptureOrigin::HOME_ASSISTANT));
   TEST_ASSERT_EQUAL_STRING("ac>proxy",
                            capture_log_direction_name(Direction::AC_TO_WIFI, CaptureOrigin::HOME_ASSISTANT));
+  TEST_ASSERT_EQUAL_STRING("proxy>ac",
+                           capture_log_direction_name(Direction::WIFI_TO_AC, CaptureOrigin::POLL));
+  TEST_ASSERT_EQUAL_STRING("ac>proxy",
+                           capture_log_direction_name(Direction::AC_TO_WIFI, CaptureOrigin::POLL));
 }
 
 void test_capture_log_full_and_compact_formats() {

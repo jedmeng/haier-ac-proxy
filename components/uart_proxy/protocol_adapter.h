@@ -73,6 +73,8 @@ inline ResponseDisposition ProtocolAdapter::classify_ac_frame(const ParsedFrame 
                : ResponseDisposition::UNRELATED;
   if (active->origin == TransactionOrigin::HOME_ASSISTANT)
     return ResponseDisposition::MATCH_ACTIVE_HA_RESPONSE;
+  if (active->origin == TransactionOrigin::POLL)
+    return ResponseDisposition::MATCH_ACTIVE_POLL_RESPONSE;
   if (active->origin == TransactionOrigin::WIFI)
     return ResponseDisposition::MATCH_ACTIVE_WIFI_RESPONSE;
   return ResponseDisposition::UNRELATED;

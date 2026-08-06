@@ -52,9 +52,14 @@ void test_http_status_policy() {
                         static_cast<int>(CaptureJsonSerializer::classify_http_result(302, false)));
 }
 
+void test_poll_capture_origin_has_distinct_contract_value() {
+  TEST_ASSERT_EQUAL_STRING("proxy_poll", capture_origin_name(CaptureOrigin::POLL));
+}
+
 }  // namespace
 
 void run_capture_upload_tests() {
   RUN_TEST(test_capture_json_contains_contract_fields);
   RUN_TEST(test_http_status_policy);
+  RUN_TEST(test_poll_capture_origin_has_distinct_contract_value);
 }

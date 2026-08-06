@@ -58,8 +58,10 @@ class TransactionQueue {
     const size_t free_slots = capacity_ - count_;
     if (free_slots == 0)
       return AdmissionResult::BUSY;
-    // 保留槽只限制 HA；原 WiFi 和 RAW 仍可以使用全部剩余容量。
-    if (transaction.origin == TransactionOrigin::HOME_ASSISTANT && free_slots <= wifi_reserved_slots_)
+    // 保留槽限制代理主动产生的 HA/轮询事务；原 WiFi 和 RAW 可以使用全部剩余容量。
+    if ((transaction.origin == TransactionOrigin::HOME_ASSISTANT ||
+         transaction.origin == TransactionOrigin::POLL) &&
+        free_slots <= wifi_reserved_slots_)
       return AdmissionResult::BUSY;
     transaction.sequence = next_sequence_++;
     transaction.state = TransactionState::QUEUED;

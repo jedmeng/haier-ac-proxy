@@ -51,6 +51,12 @@ uart_proxy:
   response_timeout: 500ms
   passthrough_guard_time: 250ms
   diagnostic_update_interval: 1s
+  polling:
+    enabled: true
+    regular_status_interval: 10s
+    extended_status_interval: 120s
+    management_info_interval: 10s
+    alarm_status_interval: 10s
   capture:
     enabled: true
     log: false
@@ -108,6 +114,11 @@ text_sensor:
 | `response_timeout` | no | 500 ms | 100–5000 ms |
 | `passthrough_guard_time` | no | 250 ms | 0–5000 ms |
 | `diagnostic_update_interval` | no | 1 s | 250 ms–60 s |
+| `polling.enabled` | no | true | hOn only |
+| `polling.regular_status_interval` | no | 10 s | 0–24 h；0 关闭单项 |
+| `polling.extended_status_interval` | no | 120 s | 0–24 h；0 关闭单项 |
+| `polling.management_info_interval` | no | 10 s | 0–24 h；0 关闭单项 |
+| `polling.alarm_status_interval` | no | 10 s | 0–24 h；0 关闭单项 |
 | `filters` | no | empty list | max 32；见 interceptor contract |
 | `capture` | no | 见下表 | 整块省略时关闭 |
 

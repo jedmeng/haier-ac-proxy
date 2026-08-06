@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "protocol_adapter.h"
 
 namespace esphome::uart_proxy {
@@ -15,14 +17,28 @@ class HonAdapter final : public ProtocolAdapter {
   CommandResult build_climate_transaction(const ClimateCommand &command, WireBuffer &out,
                                            uint16_t &request_key) const override;
   ClimateStateSnapshot climate_state() const override { return state_; }
+  const HonStateSnapshot &hon_state() const { return hon_state_; }
+  float numeric_value(HonNumericMetric metric) const;
+  std::string text_value(HonTextMetric metric) const;
+  bool binary_value(HonBinaryMetric metric, bool &value) const;
+  bool switch_value(HonSwitchFeature feature, bool &value) const;
+  bool select_value(HonSelectFeature feature, uint8_t &value) const;
+  CommandResult build_feature_transaction(const HonFeatureCommand &command, WireBuffer &out,
+                                          uint16_t &request_key) const;
+  CommandResult build_poll_transaction(HonPollKind kind, WireBuffer &out, uint8_t &request_frame_type,
+                                       uint16_t &request_key) const;
+  bool poll_kind_for_response(const ParsedFrame &frame, HonPollKind &kind) const;
 
  private:
   void observe_status_(const ParsedFrame &frame);
+  CommandResult encode_group_control_(const std::array<uint8_t, 10> &control, WireBuffer &out,
+                                      uint16_t &request_key) const;
 
   std::array<uint8_t, 10> control_template_{};
   bool has_control_template_{false};
   bool last_crc_{true};
   ClimateStateSnapshot state_{};
+  HonStateSnapshot hon_state_{};
 };
 
 }  // namespace esphome::uart_proxy

@@ -28,8 +28,12 @@
 components/uart_proxy/
 ├── __init__.py                  # YAML schema、跨字段校验、C++ 代码生成
 ├── climate.py                   # climate 平台 schema 与代码生成
-├── sensor.py                    # 数值诊断实体
-├── text_sensor.py               # 文本诊断实体
+├── sensor.py                    # 数值诊断与 hOn 状态实体
+├── text_sensor.py               # 文本诊断与 hOn 枚举/原始状态实体
+├── binary_sensor.py             # hOn 只读功能位
+├── switch.py                    # hOn 可写布尔功能
+├── button.py                    # hOn 清洁动作
+├── select.py                    # hOn 精确风向选择
 │
 ├── uart_proxy.h/.cpp            # 双 UART 中继、仲裁和事务总状态机
 ├── core_types.h                 # 固定容量字节容器、统一命令和状态类型
@@ -42,6 +46,7 @@ components/uart_proxy/
 ├── protocol_adapter.h           # 可插拔协议抽象接口
 ├── adapter_registry.h           # 最多 8 项的静态适配器注册表
 ├── hon_adapter.h/.cpp           # hOn 静态适配器
+├── hon_poll_scheduler.h         # hOn 主动轮询与响应保质期调度
 ├── smartair2_adapter.h/.cpp     # SmartAir2 静态适配器
 │
 ├── capture_record.h             # 抓包记录、会话和上传批次模型
@@ -52,6 +57,7 @@ components/uart_proxy/
 ├── http_capture_uploader.h/.cpp # 低优先级 FreeRTOS HTTP(S) worker
 │
 ├── uart_proxy_climate.h/.cpp    # 统一 climate 状态与 ESPHome 实体桥接
+├── uart_proxy_hon_entities.h/.cpp # hOn 状态和功能实体桥接
 ├── uart_proxy_sensor.h/.cpp     # 数值诊断发布
 └── uart_proxy_text_sensor.h/.cpp# 文本诊断发布
 ```

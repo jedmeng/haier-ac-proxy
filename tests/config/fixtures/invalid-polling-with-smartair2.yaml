@@ -1,0 +1,13 @@
+packages:
+  common: !include common.yaml
+
+esphome:
+  name: config-invalid-polling-protocol
+
+uart_proxy:
+  id: proxy
+  ac_uart_id: ac_uart
+  wifi_uart_id: factory_wifi_uart
+  protocol: smartair2
+  polling:
+    enabled: true

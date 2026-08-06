@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "adapter_registry.h"
 #include "diagnostics.h"
 #include "hon_adapter.h"
+#include "hon_poll_scheduler.h"
 #include "http_capture_uploader.h"
 #include "interceptor.h"
 #include "smartair2_adapter.h"
@@ -76,6 +78,10 @@ class UartProxy : public Component {
   void set_response_timeout(uint32_t value) { response_timeout_ms_ = value; }
   void set_passthrough_guard_time(uint32_t value) { passthrough_guard_ms_ = value; }
   void set_diagnostic_update_interval(uint32_t value) { diagnostic_update_interval_ms_ = value; }
+  void set_hon_polling_enabled(bool enabled) { hon_poll_scheduler_.set_enabled(enabled); }
+  void set_hon_poll_interval(HonPollKind kind, uint32_t value) {
+    hon_poll_scheduler_.set_interval(kind, value);
+  }
   void set_capture_enabled(bool enabled) { capture_enabled_ = enabled; }
   void set_capture_log_enabled(bool enabled) {
     capture_log_enabled_ = enabled;
@@ -111,8 +117,25 @@ class UartProxy : public Component {
   void commit_filter();
 
   AdmissionResult submit_climate_command(const ClimateCommand &command);
+  AdmissionResult submit_hon_feature_command(const HonFeatureCommand &command);
   ClimateStateSnapshot climate_state() const {
     return adapter_ == nullptr ? ClimateStateSnapshot{} : adapter_->climate_state();
+  }
+  bool is_hon() const { return adapter_ == &hon_adapter_; }
+  float hon_numeric_value(HonNumericMetric metric) const {
+    return is_hon() ? hon_adapter_.numeric_value(metric) : NAN;
+  }
+  std::string hon_text_value(HonTextMetric metric) const {
+    return is_hon() ? hon_adapter_.text_value(metric) : "不可用";
+  }
+  bool hon_binary_value(HonBinaryMetric metric, bool &value) const {
+    return is_hon() && hon_adapter_.binary_value(metric, value);
+  }
+  bool hon_switch_value(HonSwitchFeature feature, bool &value) const {
+    return is_hon() && hon_adapter_.switch_value(feature, value);
+  }
+  bool hon_select_value(HonSelectFeature feature, uint8_t &value) const {
+    return is_hon() && hon_adapter_.select_value(feature, value);
   }
   const Diagnostics &diagnostics() const { return diagnostics_; }
   size_t transaction_queue_size() const { return queue_.size(); }
@@ -143,6 +166,7 @@ class UartProxy : public Component {
   // 事务派发和超时推进始终在主循环内串行执行，不需要锁。
   void dispatch_next_(uint32_t now_ms);
   void check_active_timeout_(uint32_t now_ms);
+  void schedule_hon_poll_(uint32_t now_ms);
   void complete_active_(TransactionResult result);
   void write_ac_(ByteSpan data, CaptureOrigin origin, uint32_t transaction_sequence = 0);
   void write_wifi_(ByteSpan data, CaptureOrigin origin, uint32_t transaction_sequence = 0);
@@ -171,6 +195,7 @@ class UartProxy : public Component {
   CaptureExchangeTracker capture_exchange_{};
   HttpCaptureUploader capture_uploader_{};
   Diagnostics diagnostics_{};
+  HonPollScheduler hon_poll_scheduler_{};
 
   // 以下字段由 YAML codegen 在 setup() 前注入。
   uint8_t queue_capacity_{8};

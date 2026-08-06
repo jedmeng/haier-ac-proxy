@@ -16,6 +16,12 @@ uart_proxy:
   protocol: hon
   queue_capacity: 8
   wifi_reserved_slots: 2
+  polling:
+    enabled: true
+    regular_status_interval: 10s
+    extended_status_interval: 120s
+    management_info_interval: 10s
+    alarm_status_interval: 10s
   capture:
     enabled: false
 

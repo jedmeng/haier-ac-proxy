@@ -2,7 +2,8 @@
 
 本文档以当前仓库中的 ESPHome schema 为准，详细说明空调 UART 代理使用到的配置项、值类型、
 默认值、约束和运行效果。配置入口位于 `components/uart_proxy/__init__.py`，
-Home Assistant 实体入口位于同目录的 `climate.py`、`sensor.py` 和 `text_sensor.py`。
+Home Assistant 实体入口位于同目录的 `climate.py`、`sensor.py`、`text_sensor.py`、
+`binary_sensor.py`、`switch.py`、`button.py` 和 `select.py`。
 
 本文中的“必填”是指当前层级存在时该字段是否必须出现。例如 `capture.upload.url` 在
 `upload.enabled: true` 时必填；关闭上传或省略整个 `capture:` 时不需要填写。
@@ -232,6 +233,12 @@ uart_proxy:
   response_timeout: 500ms
   passthrough_guard_time: 250ms
   diagnostic_update_interval: 1s
+  polling:
+    enabled: true
+    regular_status_interval: 10s
+    extended_status_interval: 120s
+    management_info_interval: 10s
+    alarm_status_interval: 10s
 ```
 
 ### 6.2 字段参考
@@ -249,6 +256,7 @@ uart_proxy:
 | `response_timeout` | 否 | 时间 | `500ms` | 100–5000ms | 已识别的 WiFi/HA 协议事务等待空调响应的时限 |
 | `passthrough_guard_time` | 否 | 时间 | `250ms` | 0–5000ms | 未识别透明事务占用空调链路、等待可能响应的保护窗口 |
 | `diagnostic_update_interval` | 否 | 时间 | `1s` | 250ms–60s | 数值、文本诊断实体以及 climate 状态的刷新周期 |
+| `polling` | 否 | hOn 轮询对象 | 见 6.3 | 仅 `protocol: hon` | 主动刷新状态，并用原 WiFi 查询响应抑制不必要的请求 |
 | `filters` | 否 | 过滤规则列表 | 空 | 最多 32 条 | 对有效的 WiFi→空调协议帧执行 pass/drop/modify |
 | `capture` | 否 | 抓包对象 | 省略 | 见第 8 节 | 控制固定双向请求/响应记录及 HTTP(S) 上报 |
 
@@ -260,6 +268,29 @@ uart_proxy:
 - 不能配置 `filters`；
 - 不能创建 `uart_proxy` climate；
 - 不会解析 HA 空调状态。
+
+### 6.3 hOn 主动轮询
+
+hOn 默认启用主动轮询，即使 YAML 中省略 `polling:` 也使用下表默认值：
+
+| 配置项 | 类型 | 默认值 | 合法范围 | 查询/响应 |
+|---|---|---|---|---|
+| `enabled` | 布尔 | `true` | `true` / `false` | 整体启停主动轮询 |
+| `regular_status_interval` | 时间 | `10s` | 0–24h | `0x4D01` → `0x6D01` |
+| `extended_status_interval` | 时间 | `120s` | 0–24h | `0x4DFE` → `0x7D01` |
+| `management_info_interval` | 时间 | `10s` | 0–24h | `0xFC` → `0xFD` |
+| `alarm_status_interval` | 时间 | `10s` | 0–24h | `0x73` → `0x74` |
+
+`0s` 关闭单项轮询。启动后第一轮在对应间隔到期时进行，不会在启动瞬间连续发送四条请求。
+轮询仅在没有活动事务且 FIFO 为空时入队，因此原 WiFi 和 HA 控制优先。
+
+每类响应都有独立保质期。收到有效响应后，无论它来自原 WiFi 查询还是代理主动轮询，
+下一次允许查询的时间都会更新为“响应时间 + 对应间隔”。例如常规状态间隔为 10 秒，
+在原计划轮询前 3 秒收到 `0x6D01`，本次轮询会被跳过，并从该响应起重新等待 10 秒。
+轮询请求超时后同样等待完整间隔再尝试，空调离线时不会形成高频重试。
+
+主动轮询响应仅刷新代理和 Home Assistant 状态，不转发给没有发起该请求的原 WiFi 模块。
+抓包中以 `origin: proxy_poll`、方向 `proxy>ac` / `ac>proxy` 区分。
 
 ## 7. `filters` 拦截器
 
@@ -498,6 +529,82 @@ climate 还接受 ESPHome 标准 climate/component 选项。可用模式、风�
 协议适配器及当前已确认状态决定，而不是在 YAML 中重复配置。未取得可信状态时实体处于
 `not_ready`，不会盲目发送控制命令。
 
+hOn 额外支持 `boost`（强力）、`sleep`（睡眠）和 `away`（十度恒温）三个 preset。
+
+### 9.1 hOn 完整状态与控制实体
+
+以下字段仅允许绑定 `protocol: hon`。它们都是可选的；完整示例见
+`configs/esp32-c3-hon-with-capture.yaml`。
+
+数值 sensor：
+
+| 配置键 | 类型/单位 | 协议表示范围 |
+|---|---|---|
+| `target_humidity` | 整数，% | `30 + raw` |
+| `room_temperature` | 0.5 °C 步进 | 0–127.5 °C |
+| `room_humidity` | 整数，% | 0–100；其他值不可用 |
+| `outdoor_temperature` | 整数，°C | raw `0x00` 不可用；其余为 `raw - 64` |
+| `total_cleaning_time` | 整数，h | 0–65535 |
+| `indoor_pm25`、`outdoor_pm25` | 整数，µg/m³ | 0–65535 |
+| `formaldehyde`、`voc` | 整数，µg/m³ | 0–65535 |
+| `co2` | 整数，ppm | 0–65535 |
+| `power` | 整数，W | 0–65535 |
+| `indoor_coil_temperature` | 0.5 °C 步进 | raw `0x00` 不可用；`raw × 0.5 - 20` |
+| `outdoor_out_air_temperature`、`outdoor_coil_temperature`、`outdoor_in_air_temperature`、`outdoor_defrost_temperature` | 整数，°C | raw `0x00` 不可用；其余为 `raw - 64` |
+| `compressor_frequency` | 整数，Hz | 0–127；其他值不可用 |
+| `compressor_current` | 0.1 A 步进 | 0–51.1 A；其他值不可用 |
+| `expansion_valve_raw` | 整数 | 0–4095 |
+| `expansion_valve_percent` | 浮点数，% | 0–100 |
+| `active_alarm_count` | 整数 | 0–64 |
+| `network_signal_quality` | 整数，% | 原 WiFi 模块上报的 1-byte 值 |
+
+文本 sensor：
+
+| 配置键 | 可能值/内容 |
+|---|---|
+| `protocol_mode` | 自动、制冷、除湿、健康除湿、制热、节能、送风、未定义 |
+| `special_mode` | 无、老人、儿童、孕妇 |
+| `vertical_airflow`、`horizontal_airflow` | 当前精确风向或未定义 |
+| `human_sensing_mode` | 协议枚举值 `0`–`3` |
+| `temperature_scale` | 摄氏、华氏 |
+| `pm25_level`、`air_quality` | 优、良、中、差 |
+| `human_presence` | 信息不可用、未检测到人员、检测到一人、检测到多人 |
+| `ac_type` | 冷暖、单冷 |
+| `error_status` | 无或原始错误码 |
+| `operation_source` | 其他、遥控器、按键、ESP/Wi-Fi |
+| `homekit_mode` | 制冷、除湿、制热、送风 |
+| `cleaning_status` | 无清洁、自清洁中、杀菌清洁中 |
+| `outdoor_fan_status`、`defrost_status`、`compressor_status`、`indoor_fan_status`、`four_way_valve_status`、`indoor_electric_heating_status` | 关闭、运行、信息不可用、保留值 |
+| `active_alarms` | 活动告警中文名称，以 `；` 分隔；无告警时为 `无` |
+| `alarm_bitmap` | 8-byte 告警位图十六进制值 |
+| `control_reserved`、`sensor_reserved`、`sensor_extension`、`big_data_reserved` | 未定义位或扩展字节的十六进制值 |
+| `management_data` | 管理信息响应 payload 十六进制值 |
+| `network_state` | 已连接或状态码 |
+| `network_reserved` | 网络状态 payload 第 0、2 字节的十六进制值 |
+
+只读 binary sensor 均为布尔类型：
+
+`intelligence`、`pmv`、`electric_heating`、`remote_lock`、`filter_replacement`、
+`fresh_air`、`humidification`、`pm25_cleaning`、`formaldehyde_cleaning`、`light`、
+`energy_saving`、`error_confirmation`。
+
+可写控件：
+
+| 平台/配置键 | 类型 | 合法值或行为 |
+|---|---|---|
+| `switch.display` | 布尔 | 显示开/关 |
+| `switch.health_mode` | 布尔 | 健康模式开/关 |
+| `switch.quiet_mode` | 布尔 | 静音开/关 |
+| `switch.beeper` | 布尔 | 蜂鸣反馈开/关；协议位为反向含义 |
+| `button.self_cleaning` | 无参数动作 | 启动自清洁 |
+| `button.steri_cleaning` | 无参数动作 | 启动杀菌清洁 |
+| `button.reset_cleaning_time` | 无参数动作 | 请求清零累计清洁时间 |
+| `select.vertical_airflow` | 9 值枚举 | 健康向上、最上、健康向下、向上、中间、向下、最下、自动、特殊模式自动 |
+| `select.horizontal_airflow` | 6 值枚举 | 中间、最左、左、右、最右、自动 |
+
+这些控件不会提供任意原始字节入口。写入必须先取得有效的 hOn 控制模板，命令进入共享事务
+队列，并在空调返回状态后更新；忙碌、未就绪或超时不会乐观改变实体状态。
+
 ## 10. 数值诊断 `sensor`
 
 至少选择一个指标：
@@ -565,8 +672,8 @@ text_sensor:
 
 | 指标键 | 典型值 | 含义 |
 |---|---|---|
-| `proxy_state` | `transparent`、`frame_proxy`、`wifi_transaction`、`ha_transaction` | 代理当前总体状态 |
-| `active_transaction_origin` | `none`、`wifi`、`home_assistant`、`raw_passthrough` | 当前占用空调链路的事务来源 |
+| `proxy_state` | `transparent`、`frame_proxy`、`wifi_transaction`、`ha_transaction`、`poll_transaction` | 代理当前总体状态 |
+| `active_transaction_origin` | `none`、`wifi`、`home_assistant`、`poll`、`raw_passthrough` | 当前占用空调链路的事务来源 |
 | `protocol_adapter` | `none`、`hon`、`smartair2` | 当前编译选择的协议适配器 |
 | `climate_readiness` | `ready`、`not_ready` | HA 空调状态是否具备足够可信度 |
 | `last_error` | 数字字符串 | 最近一次内部错误码；`0` 表示尚无已记录错误 |

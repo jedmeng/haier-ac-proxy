@@ -40,6 +40,7 @@ def test_configs_only_include_common():
         "valid-http-capture.yaml",
         "valid-log-only-capture.yaml",
         "valid-disabled-upload.yaml",
+        "valid-hon-entities.yaml",
     ],
 )
 def test_valid_config(filename: str):
@@ -53,6 +54,7 @@ def test_valid_config(filename: str):
         ("invalid-same-uart.yaml", "must reference different UARTs"),
         ("invalid-legacy-air-uart-id.yaml", "[air_uart_id] is an invalid option"),
         ("invalid-filter-without-protocol.yaml", "require an explicitly configured protocol"),
+        ("invalid-polling-with-smartair2.yaml", "polling requires protocol: hon"),
         (
             "invalid-capture-without-upload.yaml",
             "capture.upload.enabled requires capture.upload.url",
