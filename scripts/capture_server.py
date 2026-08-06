@@ -250,6 +250,35 @@ def hex_bytes(data: bytes) -> str:
     return data.hex().upper()
 
 
+def record_monotonic_us(record: dict[str, Any]) -> int | None:
+    try:
+        value = int(record.get("monotonic_us"))
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None
+
+
+def format_uptime(monotonic_us: int) -> str:
+    hours, remainder = divmod(monotonic_us, 3_600_000_000)
+    minutes, remainder = divmod(remainder, 60_000_000)
+    seconds, microseconds = divmod(remainder, 1_000_000)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{microseconds // 1000:03d}"
+
+
+def format_record_time(
+    record: dict[str, Any], exchange_start_us: int | None = None
+) -> str:
+    monotonic_us = record_monotonic_us(record)
+    if monotonic_us is None:
+        return "time=?"
+    result = format_uptime(monotonic_us)
+    if exchange_start_us is not None:
+        delta_ms = round((monotonic_us - exchange_start_us) / 1000)
+        if delta_ms != 0:
+            result += f" delta={delta_ms:+d}ms"
+    return result
+
+
 def crc16_arc(data: bytes) -> int:
     crc = 0
     for value in data:
@@ -972,7 +1001,9 @@ class CapturePrinter:
         exchange.items.append(DisplayItem(record=record, raw=data, reason=reason))
 
     @staticmethod
-    def _format_frame(item: DisplayItem) -> list[str]:
+    def _format_frame(
+        item: DisplayItem, exchange_start_us: int | None = None
+    ) -> list[str]:
         record = item.record
         frame = item.frame
         assert frame is not None
@@ -985,6 +1016,7 @@ class CapturePrinter:
         payload = frame.payload[2:] if frame.subcommand is not None else frame.payload
         payload_field = f" payload=0x{hex_bytes(payload)}" if payload else ""
         prefix = (
+            f"{format_record_time(record, exchange_start_us)} "
             f"{direction} seq={record.get('sequence', '?')} "
             f"type=0x{frame.frame_type:02X}{command}"
         )
@@ -1003,9 +1035,12 @@ class CapturePrinter:
         return [metadata, description]
 
     @staticmethod
-    def _format_raw(item: DisplayItem) -> str:
+    def _format_raw(
+        item: DisplayItem, exchange_start_us: int | None = None
+    ) -> str:
         record = item.record
         return (
+            f"{format_record_time(record, exchange_start_us)} "
             f"{CapturePrinter._direction(record)} "
             f"seq={record.get('sequence', '?')} len={len(item.raw)} "
             f"raw={hex_bytes(item.raw)} | {item.reason}"
@@ -1030,6 +1065,12 @@ class CapturePrinter:
             "proxy_poll": "代理轮询发起",
         }.get(exchange.initiator, exchange.initiator)
         status = CapturePrinter._exchange_status(exchange)
+        timestamps = [
+            value
+            for item in exchange.items
+            if (value := record_monotonic_us(item.record)) is not None
+        ]
+        exchange_start_us = min(timestamps) if timestamps else None
         print(
             f"\n──────────────── EX {exchange.sequence} · "
             f"{initiator} · {status} ────────────────────",
@@ -1047,15 +1088,19 @@ class CapturePrinter:
             dropped = int(item.record.get("dropped_before", 0))
             if dropped > 0 and sequence not in reported_gaps:
                 print(
-                    f"[抓包缺口] seq={sequence} 前丢失 {dropped} 条记录",
+                    f"[抓包缺口] {format_record_time(item.record, exchange_start_us)} "
+                    f"seq={sequence} 前丢失 {dropped} 条记录",
                     flush=True,
                 )
                 reported_gaps.add(sequence)
             if item.frame is not None:
-                for line in CapturePrinter._format_frame(item):
+                for line in CapturePrinter._format_frame(item, exchange_start_us):
                     print(line, flush=True)
             else:
-                print(CapturePrinter._format_raw(item), flush=True)
+                print(
+                    CapturePrinter._format_raw(item, exchange_start_us),
+                    flush=True,
+                )
             previous_role = role
 
 

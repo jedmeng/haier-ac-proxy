@@ -282,6 +282,17 @@ def test_unknown_frame_falls_back_to_raw() -> None:
     assert f"raw={wire.hex().upper()}" in output
 
 
+def test_formats_device_uptime_without_24_hour_wrap() -> None:
+    timestamp = 27 * 3_600_000_000 + 2 * 60_000_000 + 3_004_005
+    assert capture_server.format_uptime(timestamp) == "27:02:03.004"
+    assert (
+        capture_server.format_record_time(
+            {"monotonic_us": timestamp}, timestamp - 12_345
+        )
+        == "27:02:03.004 delta=+12ms"
+    )
+
+
 def test_groups_request_and_response_with_raw_payload(capsys) -> None:
     printer = capture_server.CapturePrinter()
     request = encode_frame(0x01, bytes.fromhex("5D010001"))
@@ -319,6 +330,14 @@ def test_groups_request_and_response_with_raw_payload(capsys) -> None:
     )
     assert "设置空调电源 | 电源=开机" in output
     assert "设置电源响应" in output
+    assert (
+        "00:00:00.063 wifi>ac seq=63"
+        in output
+    )
+    assert (
+        "00:00:00.065 delta=+2ms ac>wifi seq=65"
+        in output
+    )
     assert "等待响应" not in output
 
 
@@ -350,6 +369,10 @@ def test_keeps_unparsed_records_separate(capsys) -> None:
     assert "EX 2 · 空调发起 · 无法解析" in output
     assert (
         "ac>wifi seq=10 len=8 raw=0200000000004000 | 无法识别帧头"
+        in output
+    )
+    assert (
+        "00:00:00.010 ac>wifi seq=10"
         in output
     )
     assert (
