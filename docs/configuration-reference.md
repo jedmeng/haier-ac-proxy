@@ -653,8 +653,9 @@ sensor:
 | `capture_batches_succeeded` | HTTP(S) 成功上传的累计批次数 |
 | `capture_upload_retries` | HTTP(S) 上传进入重试的累计次数 |
 
-所有诊断项按 `uart_proxy.diagnostic_update_interval` 刷新，均属于 Home Assistant diagnostic
-实体，不适合作为高精度逐字节时间测量工具。累计计数在设备重启后重新开始。
+所有诊断项按 `uart_proxy.diagnostic_update_interval` 检查；启动时发布一次，之后只有值发生
+变化才发布。它们均属于 Home Assistant diagnostic 实体，不适合作为高精度逐字节时间测量
+工具。累计计数在设备重启后重新开始。
 
 ## 11. 文本诊断 `text_sensor`
 
@@ -681,8 +682,8 @@ text_sensor:
 | `capture_session` | `inactive` 或 16 位十六进制会话 ID | 当前抓包会话标识 |
 | `capture_upload_state` | `disabled`、`idle`、`queued` | 抓包上传器状态 |
 
-文本诊断也按 `diagnostic_update_interval` 刷新，并接受 ESPHome 标准 text sensor 的
-`name`、`id` 等属性。
+文本诊断也按 `diagnostic_update_interval` 检查，并且只在启动或文本发生变化时发布；它们
+接受 ESPHome 标准 text sensor 的 `name`、`id` 等属性。
 
 ## 12. 三种推荐配置组合
 

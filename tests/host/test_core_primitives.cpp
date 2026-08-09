@@ -1,7 +1,11 @@
 #include <unity.h>
 
+#include <limits>
+#include <string>
+
 #include "capture_exchange.h"
 #include "core_types.h"
+#include "state_change.h"
 
 using namespace esphome::uart_proxy;
 
@@ -51,10 +55,30 @@ void test_capture_exchange_tracker_classifies_both_initiators() {
   TEST_ASSERT_EQUAL_INT(static_cast<int>(CaptureRole::REQUEST), static_cast<int>(ac_request.role));
 }
 
+void test_state_change_publishes_initial_and_changed_values_only() {
+  TEST_ASSERT_TRUE(should_publish_state(false, 0.0F, 0.0F));
+  TEST_ASSERT_FALSE(should_publish_state(true, 29.0F, 29.0F));
+  TEST_ASSERT_TRUE(should_publish_state(true, 29.0F, 30.0F));
+
+  TEST_ASSERT_TRUE(should_publish_state(false, std::string{}, std::string{}));
+  TEST_ASSERT_FALSE(should_publish_state(true, std::string{"ready"}, std::string{"ready"}));
+  TEST_ASSERT_TRUE(should_publish_state(true, std::string{"ready"}, std::string{"queued"}));
+}
+
+void test_state_change_treats_consecutive_nan_as_unchanged() {
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  TEST_ASSERT_TRUE(should_publish_state(false, nan, nan));
+  TEST_ASSERT_FALSE(should_publish_state(true, nan, nan));
+  TEST_ASSERT_TRUE(should_publish_state(true, nan, 29.0F));
+  TEST_ASSERT_TRUE(should_publish_state(true, 29.0F, nan));
+}
+
 }  // namespace
 
 void run_core_primitive_tests() {
   RUN_TEST(test_fixed_bytes_rejects_overflow);
   RUN_TEST(test_capture_direction_mapping);
   RUN_TEST(test_capture_exchange_tracker_classifies_both_initiators);
+  RUN_TEST(test_state_change_publishes_initial_and_changed_values_only);
+  RUN_TEST(test_state_change_treats_consecutive_nan_as_unchanged);
 }
