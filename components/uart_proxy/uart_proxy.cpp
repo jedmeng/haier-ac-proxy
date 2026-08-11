@@ -447,6 +447,9 @@ AdmissionResult UartProxy::submit_hon_feature_command(const HonFeatureCommand &c
   transaction.request_key = request_key;
   transaction.enqueued_at_ms = millis();
   const AdmissionResult admitted = queue_.enqueue(transaction);
+  if (admitted == AdmissionResult::ACCEPTED && command.kind == HonFeatureCommand::Kind::SWITCH &&
+      static_cast<HonSwitchFeature>(command.feature) == HonSwitchFeature::BEEPER)
+    hon_adapter_.set_beeper_enabled(command.value != 0);
   if (admitted == AdmissionResult::BUSY)
     diagnostics_.ha_busy++;
   return admitted;

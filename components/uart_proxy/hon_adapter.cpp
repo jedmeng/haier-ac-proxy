@@ -409,10 +409,15 @@ CommandResult HonAdapter::encode_group_control_(const std::array<uint8_t, 10> &c
              : CommandResult::OUTPUT_TOO_SMALL;
 }
 
+void HonAdapter::apply_beeper_preference_(std::array<uint8_t, 10> &control, bool enabled) {
+  // hOn control byte 6 bit 7: 1 suppresses command feedback, 0 enables it.
+  control[5] = static_cast<uint8_t>((control[5] & ~0x80U) | (enabled ? 0U : 0x80U));
+}
+
 CommandResult HonAdapter::build_climate_transaction(const ClimateCommand &command, WireBuffer &out,
                                                     uint16_t &request_key) const {
-  if (command.has_power && !command.has_target_temperature && !command.has_mode && !command.has_fan_mode &&
-      !command.has_swing_mode && !command.has_preset) {
+  if (beeper_enabled_ && command.has_power && !command.has_target_temperature && !command.has_mode &&
+      !command.has_fan_mode && !command.has_swing_mode && !command.has_preset) {
     const uint8_t data[] = {static_cast<uint8_t>(HON_SET_SINGLE_POWER >> 8U),
                             static_cast<uint8_t>(HON_SET_SINGLE_POWER & 0xFFU), 0x00,
                             static_cast<uint8_t>(command.power ? 1 : 0)};
@@ -459,6 +464,7 @@ CommandResult HonAdapter::build_climate_transaction(const ClimateCommand &comman
     if (command.preset != 0)
       control[5] |= 0x01U;
   }
+  apply_beeper_preference_(control, beeper_enabled_);
   return encode_group_control_(control, out, request_key);
 }
 
@@ -467,6 +473,7 @@ CommandResult HonAdapter::build_feature_transaction(const HonFeatureCommand &com
   if (!has_control_template_)
     return CommandResult::NOT_READY;
   std::array<uint8_t, 10> control = control_template_;
+  bool effective_beeper_enabled = beeper_enabled_;
 
   if (command.kind == HonFeatureCommand::Kind::SWITCH) {
     const bool enabled = command.value != 0;
@@ -481,7 +488,7 @@ CommandResult HonAdapter::build_feature_transaction(const HonFeatureCommand &com
         control[5] = static_cast<uint8_t>((control[5] & ~0x10U) | (enabled ? 0x10U : 0U));
         break;
       case HonSwitchFeature::BEEPER:
-        control[5] = static_cast<uint8_t>((control[5] & ~0x80U) | (enabled ? 0U : 0x80U));
+        effective_beeper_enabled = enabled;
         break;
     }
   } else if (command.kind == HonFeatureCommand::Kind::SELECT) {
@@ -515,6 +522,7 @@ CommandResult HonAdapter::build_feature_transaction(const HonFeatureCommand &com
         break;
     }
   }
+  apply_beeper_preference_(control, effective_beeper_enabled);
   return encode_group_control_(control, out, request_key);
 }
 
@@ -746,6 +754,10 @@ bool HonAdapter::binary_value(HonBinaryMetric metric, bool &value) const {
 }
 
 bool HonAdapter::switch_value(HonSwitchFeature feature, bool &value) const {
+  if (feature == HonSwitchFeature::BEEPER) {
+    value = beeper_enabled_;
+    return true;
+  }
   if (!hon_state_.status_ready)
     return false;
   switch (feature) {
@@ -759,7 +771,6 @@ bool HonAdapter::switch_value(HonSwitchFeature feature, bool &value) const {
       value = (hon_state_.control[5] & 0x10U) != 0U;
       break;
     case HonSwitchFeature::BEEPER:
-      value = (hon_state_.control[5] & 0x80U) == 0U;
       break;
   }
   return true;

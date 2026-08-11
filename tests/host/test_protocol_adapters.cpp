@@ -197,6 +197,68 @@ void test_hon_feature_commands_preserve_template_and_change_target_bits() {
                         static_cast<int>(adapter.build_feature_transaction(command, wire, key)));
 }
 
+void test_hon_beeper_preference_changes_packets_and_survives_status_updates() {
+  const auto payload = bytes_from_hex(
+      "7D01"
+      "08002500001100000000"
+      "3B006300000300000000000000000000000000000000"
+      "03E75A7B6800683E002C01050170");
+  HonAdapter adapter;
+  adapter.observe_ac_frame(status_frame(payload));
+
+  HonFeatureCommand command;
+  command.kind = HonFeatureCommand::Kind::SWITCH;
+  command.feature = static_cast<uint8_t>(HonSwitchFeature::BEEPER);
+  command.value = 0;
+  WireBuffer wire;
+  uint16_t key = 0;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandResult::OK),
+                        static_cast<int>(adapter.build_feature_transaction(command, wire, key)));
+  const WireBuffer beeper_off_wire = wire;
+
+  HaierFrameCodec codec;
+  PayloadBuffer decoded_payload;
+  ParsedFrame decoded;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.decode(wire.span(), decoded, decoded_payload)));
+  TEST_ASSERT_BITS_HIGH(0x80, decoded.payload[2 + 5]);
+
+  command.value = 1;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandResult::OK),
+                        static_cast<int>(adapter.build_feature_transaction(command, wire, key)));
+  TEST_ASSERT_EQUAL_UINT16(beeper_off_wire.size, wire.size);
+  TEST_ASSERT_NOT_EQUAL(0, std::memcmp(beeper_off_wire.bytes.data(), wire.bytes.data(), wire.size));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.decode(wire.span(), decoded, decoded_payload)));
+  TEST_ASSERT_BITS_LOW(0x80, decoded.payload[2 + 5]);
+
+  adapter.set_beeper_enabled(false);
+  adapter.observe_ac_frame(status_frame(payload));
+  bool switch_state = true;
+  TEST_ASSERT_TRUE(adapter.switch_value(HonSwitchFeature::BEEPER, switch_state));
+  TEST_ASSERT_FALSE(switch_state);
+
+  ClimateCommand power;
+  power.has_power = true;
+  power.power = true;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandResult::OK),
+                        static_cast<int>(adapter.build_climate_transaction(power, wire, key)));
+  TEST_ASSERT_EQUAL_HEX16(0x6001, key);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.decode(wire.span(), decoded, decoded_payload)));
+  TEST_ASSERT_BITS_HIGH(0x80, decoded.payload[2 + 5]);
+
+  adapter.set_beeper_enabled(true);
+  ClimateCommand temperature;
+  temperature.has_target_temperature = true;
+  temperature.target_temperature = 25.0F;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandResult::OK),
+                        static_cast<int>(adapter.build_climate_transaction(temperature, wire, key)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.decode(wire.span(), decoded, decoded_payload)));
+  TEST_ASSERT_BITS_LOW(0x80, decoded.payload[2 + 5]);
+}
+
 void test_hon_status_response_confirms_group_control_transaction() {
   const auto payload = bytes_from_hex(
       "6D01"
@@ -327,6 +389,7 @@ void run_protocol_adapter_tests() {
   RUN_TEST(test_hon_alarm_bitmap_and_count_are_published);
   RUN_TEST(test_hon_network_frame_exposes_state_signal_and_reserved_bytes);
   RUN_TEST(test_hon_feature_commands_preserve_template_and_change_target_bits);
+  RUN_TEST(test_hon_beeper_preference_changes_packets_and_survives_status_updates);
   RUN_TEST(test_hon_status_response_confirms_group_control_transaction);
   RUN_TEST(test_hon_builds_all_poll_queries);
   RUN_TEST(test_hon_matches_each_poll_response_to_its_request);

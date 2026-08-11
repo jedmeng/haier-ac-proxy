@@ -23,6 +23,8 @@ class HonAdapter final : public ProtocolAdapter {
   bool binary_value(HonBinaryMetric metric, bool &value) const;
   bool switch_value(HonSwitchFeature feature, bool &value) const;
   bool select_value(HonSelectFeature feature, uint8_t &value) const;
+  void set_beeper_enabled(bool enabled) { beeper_enabled_ = enabled; }
+  bool beeper_enabled() const { return beeper_enabled_; }
   CommandResult build_feature_transaction(const HonFeatureCommand &command, WireBuffer &out,
                                           uint16_t &request_key) const;
   CommandResult build_poll_transaction(HonPollKind kind, WireBuffer &out, uint8_t &request_frame_type,
@@ -31,12 +33,15 @@ class HonAdapter final : public ProtocolAdapter {
 
  private:
   void observe_status_(const ParsedFrame &frame);
+  static void apply_beeper_preference_(std::array<uint8_t, 10> &control, bool enabled);
   CommandResult encode_group_control_(const std::array<uint8_t, 10> &control, WireBuffer &out,
                                       uint16_t &request_key) const;
 
   std::array<uint8_t, 10> control_template_{};
   bool has_control_template_{false};
   bool last_crc_{true};
+  // This is a per-command "suppress beep" option, not persistent AC status.
+  bool beeper_enabled_{true};
   ClimateStateSnapshot state_{};
   HonStateSnapshot hon_state_{};
 };
