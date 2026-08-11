@@ -2,6 +2,7 @@
 
 #include "esphome/core/defines.h"
 
+#include "state_change.h"
 #include "uart_proxy.h"
 
 #ifdef USE_SENSOR
@@ -35,6 +36,8 @@ class UartProxyHonSensor : public sensor::Sensor, public PollingComponent {
  protected:
   UartProxy *parent_{nullptr};
   HonNumericMetric metric_{HonNumericMetric::ROOM_TEMPERATURE};
+  float last_value_{NAN};
+  bool has_published_{false};
 };
 #endif
 
@@ -48,6 +51,8 @@ class UartProxyHonTextSensor : public text_sensor::TextSensor, public PollingCom
  protected:
   UartProxy *parent_{nullptr};
   HonTextMetric metric_{HonTextMetric::PROTOCOL_MODE};
+  std::string last_value_{};
+  bool has_published_{false};
 };
 #endif
 
@@ -61,6 +66,8 @@ class UartProxyHonBinarySensor : public binary_sensor::BinarySensor, public Poll
  protected:
   UartProxy *parent_{nullptr};
   HonBinaryMetric metric_{HonBinaryMetric::INTELLIGENCE};
+  bool last_value_{false};
+  bool has_published_{false};
 };
 #endif
 
@@ -75,6 +82,8 @@ class UartProxyHonSwitch : public switch_::Switch, public PollingComponent {
   void write_state(bool state) override;
   UartProxy *parent_{nullptr};
   HonSwitchFeature feature_{HonSwitchFeature::DISPLAY};
+  bool last_value_{false};
+  bool has_published_{false};
 };
 #endif
 
@@ -102,6 +111,8 @@ class UartProxyHonSelect : public select::Select, public PollingComponent {
   void control(size_t index) override;
   UartProxy *parent_{nullptr};
   HonSelectFeature feature_{HonSelectFeature::VERTICAL_AIRFLOW};
+  size_t last_index_{0};
+  bool has_published_{false};
 };
 #endif
 

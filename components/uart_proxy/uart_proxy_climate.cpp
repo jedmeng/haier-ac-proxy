@@ -2,10 +2,10 @@
 
 #ifdef USE_CLIMATE
 
-#include <cmath>
-
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
+
+#include "state_change.h"
 
 namespace esphome::uart_proxy {
 
@@ -125,8 +125,8 @@ climate::ClimatePreset preset_from_common(uint8_t preset) {
 bool same_snapshot(const ClimateStateSnapshot &left, const ClimateStateSnapshot &right) {
   // 温度使用小容差比较，避免浮点表示差异导致 Home Assistant 重复发布。
   return left.ready == right.ready && left.power == right.power &&
-         std::fabs(left.target_temperature - right.target_temperature) < 0.01F &&
-         std::fabs(left.current_temperature - right.current_temperature) < 0.01F && left.mode == right.mode &&
+         same_float_state(left.target_temperature, right.target_temperature, 0.01F) &&
+         same_float_state(left.current_temperature, right.current_temperature, 0.01F) && left.mode == right.mode &&
          left.fan_mode == right.fan_mode && left.swing_mode == right.swing_mode && left.preset == right.preset;
 }
 

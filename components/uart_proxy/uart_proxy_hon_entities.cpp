@@ -18,6 +18,10 @@ void UartProxyHonSensor::update() {
   if (parent_ == nullptr)
     return;
   const float value = parent_->hon_numeric_value(metric_);
+  if (!should_publish_state(has_published_, last_value_, value))
+    return;
+  last_value_ = value;
+  has_published_ = true;
   publish_state(value);
 }
 #endif
@@ -29,8 +33,14 @@ void UartProxyHonTextSensor::set_parent(UartProxy *parent) {
 }
 
 void UartProxyHonTextSensor::update() {
-  if (parent_ != nullptr)
-    publish_state(parent_->hon_text_value(metric_));
+  if (parent_ == nullptr)
+    return;
+  const std::string value = parent_->hon_text_value(metric_);
+  if (!should_publish_state(has_published_, last_value_, value))
+    return;
+  last_value_ = value;
+  has_published_ = true;
+  publish_state(value);
 }
 #endif
 
@@ -42,8 +52,12 @@ void UartProxyHonBinarySensor::set_parent(UartProxy *parent) {
 
 void UartProxyHonBinarySensor::update() {
   bool value = false;
-  if (parent_ != nullptr && parent_->hon_binary_value(metric_, value))
-    publish_state(value);
+  if (parent_ == nullptr || !parent_->hon_binary_value(metric_, value) ||
+      !should_publish_state(has_published_, last_value_, value))
+    return;
+  last_value_ = value;
+  has_published_ = true;
+  publish_state(value);
 }
 #endif
 
@@ -55,8 +69,12 @@ void UartProxyHonSwitch::set_parent(UartProxy *parent) {
 
 void UartProxyHonSwitch::update() {
   bool value = false;
-  if (parent_ != nullptr && parent_->hon_switch_value(feature_, value))
-    publish_state(value);
+  if (parent_ == nullptr || !parent_->hon_switch_value(feature_, value) ||
+      !should_publish_state(has_published_, last_value_, value))
+    return;
+  last_value_ = value;
+  has_published_ = true;
+  publish_state(value);
 }
 
 void UartProxyHonSwitch::write_state(bool state) {
@@ -124,6 +142,10 @@ void UartProxyHonSelect::update() {
       feature_ == HonSelectFeature::VERTICAL_AIRFLOW ? sizeof(VERTICAL_VALUES) : sizeof(HORIZONTAL_VALUES);
   for (size_t index = 0; index < count; index++) {
     if (values[index] == value) {
+      if (!should_publish_state(has_published_, last_index_, index))
+        return;
+      last_index_ = index;
+      has_published_ = true;
       publish_state(index);
       return;
     }

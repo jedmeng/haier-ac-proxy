@@ -73,6 +73,14 @@ void test_state_change_treats_consecutive_nan_as_unchanged() {
   TEST_ASSERT_TRUE(should_publish_state(true, 29.0F, nan));
 }
 
+void test_float_state_comparison_supports_tolerance_and_infinity() {
+  const float infinity = std::numeric_limits<float>::infinity();
+  TEST_ASSERT_TRUE(same_float_state(26.500F, 26.505F, 0.01F));
+  TEST_ASSERT_FALSE(same_float_state(26.500F, 26.520F, 0.01F));
+  TEST_ASSERT_TRUE(same_float_state(infinity, infinity, 0.01F));
+  TEST_ASSERT_FALSE(same_float_state(infinity, -infinity, 0.01F));
+}
+
 }  // namespace
 
 void run_core_primitive_tests() {
@@ -81,4 +89,5 @@ void run_core_primitive_tests() {
   RUN_TEST(test_capture_exchange_tracker_classifies_both_initiators);
   RUN_TEST(test_state_change_publishes_initial_and_changed_values_only);
   RUN_TEST(test_state_change_treats_consecutive_nan_as_unchanged);
+  RUN_TEST(test_float_state_comparison_supports_tolerance_and_infinity);
 }
