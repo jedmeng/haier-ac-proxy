@@ -245,7 +245,7 @@ void UartProxy::process_wifi_unit_(const WireBuffer &wire, bool timed_out, uint3
 
   // 先让适配器观察原始有效请求，再执行拦截。这样适配器保存的模板与原厂设备真实发送一致。
   adapter_->observe_wifi_frame(parsed);
-  const InterceptorResult filtered = interceptor_.evaluate(wire.span(), parsed);
+  InterceptorResult filtered = interceptor_.evaluate(wire.span(), parsed);
   if (filtered.error) {
     // 修改失败时禁止发送半成品帧；记录错误并等待原 WiFi 自身重试。
     diagnostics_.filter_errors++;
@@ -255,11 +255,6 @@ void UartProxy::process_wifi_unit_(const WireBuffer &wire, bool timed_out, uint3
     diagnostics_.filter_drops++;
     return;
   }
-  if (filtered.action == FilterAction::MODIFY)
-    diagnostics_.filter_modifications++;
-  else
-    diagnostics_.filter_passes++;
-
   ParsedFrame outgoing = parsed;
   PayloadBuffer outgoing_payload;
   // MODIFY 返回的是重新编码后的 wire，需要再次解码以提取修改后的 request traits。
@@ -268,11 +263,31 @@ void UartProxy::process_wifi_unit_(const WireBuffer &wire, bool timed_out, uint3
     diagnostics_.filter_errors++;
     return;
   }
+
+  WireBuffer adapted_wire;
+  bool adapter_modified = false;
+  if (adapter_->transform_forwarded_request(outgoing, adapted_wire, adapter_modified) != CommandResult::OK) {
+    diagnostics_.filter_errors++;
+    return;
+  }
+  if (adapter_modified) {
+    filtered.wire = adapted_wire;
+    if (adapter_->decode_wire(filtered.wire.span(), outgoing, outgoing_payload) != DecodeResult::VALID) {
+      diagnostics_.filter_errors++;
+      return;
+    }
+  }
+
+  const bool wire_modified = filtered.action == FilterAction::MODIFY || adapter_modified;
+  if (wire_modified)
+    diagnostics_.filter_modifications++;
+  else
+    diagnostics_.filter_passes++;
+
   const RequestTraits traits = adapter_->classify_request(outgoing);
   Transaction transaction;
   transaction.origin = TransactionOrigin::WIFI;
-  transaction.capture_origin =
-      filtered.action == FilterAction::MODIFY ? CaptureOrigin::FILTER_MODIFIED : CaptureOrigin::RELAY;
+  transaction.capture_origin = wire_modified ? CaptureOrigin::FILTER_MODIFIED : CaptureOrigin::RELAY;
   transaction.wire = filtered.wire;
   transaction.expects_response = traits.expects_response;
   transaction.request_frame_type = outgoing.frame_type;

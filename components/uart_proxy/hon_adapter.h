@@ -12,6 +12,8 @@ class HonAdapter final : public ProtocolAdapter {
   const char *key_name() const override { return "hon"; }
   void observe_wifi_frame(const ParsedFrame &frame) override;
   void observe_ac_frame(const ParsedFrame &frame) override;
+  CommandResult transform_forwarded_request(const ParsedFrame &request, WireBuffer &out,
+                                            bool &modified) const override;
   ResponseDisposition classify_ac_frame(const ParsedFrame &ac_frame,
                                           const ActiveTransactionView *active) const override;
   CommandResult build_climate_transaction(const ClimateCommand &command, WireBuffer &out,

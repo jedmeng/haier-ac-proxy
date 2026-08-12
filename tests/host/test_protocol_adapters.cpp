@@ -259,6 +259,53 @@ void test_hon_beeper_preference_changes_packets_and_survives_status_updates() {
   TEST_ASSERT_BITS_LOW(0x80, decoded.payload[2 + 5]);
 }
 
+void test_hon_beeper_off_rewrites_forwarded_group_control_request() {
+  const auto request_payload = bytes_from_hex("600108002500001100000000");
+  HaierFrameCodec codec;
+  WireBuffer original_wire;
+  TEST_ASSERT_EQUAL_INT(
+      static_cast<int>(DecodeResult::VALID),
+      static_cast<int>(codec.encode(0x01, {request_payload.data(), request_payload.size()}, true, original_wire)));
+
+  PayloadBuffer decoded_payload;
+  ParsedFrame request;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.decode(original_wire.span(), request, decoded_payload)));
+  TEST_ASSERT_BITS_LOW(0x80, request.payload[2 + 5]);
+
+  HonAdapter adapter;
+  WireBuffer forwarded_wire;
+  bool modified = true;
+  TEST_ASSERT_EQUAL_INT(
+      static_cast<int>(CommandResult::OK),
+      static_cast<int>(adapter.transform_forwarded_request(request, forwarded_wire, modified)));
+  TEST_ASSERT_FALSE(modified);
+
+  adapter.set_beeper_enabled(false);
+  TEST_ASSERT_EQUAL_INT(
+      static_cast<int>(CommandResult::OK),
+      static_cast<int>(adapter.transform_forwarded_request(request, forwarded_wire, modified)));
+  TEST_ASSERT_TRUE(modified);
+  TEST_ASSERT_NOT_EQUAL(0, std::memcmp(original_wire.bytes.data(), forwarded_wire.bytes.data(), original_wire.size));
+
+  PayloadBuffer forwarded_payload;
+  ParsedFrame forwarded;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(DecodeResult::VALID),
+                        static_cast<int>(codec.decode(forwarded_wire.span(), forwarded, forwarded_payload)));
+  TEST_ASSERT_EQUAL_HEX16(0x6001, forwarded.subcommand);
+  TEST_ASSERT_BITS_HIGH(0x80, forwarded.payload[2 + 5]);
+  TEST_ASSERT_EQUAL_UINT16(request.payload_size, forwarded.payload_size);
+  for (size_t index = 0; index < request.payload_size; index++) {
+    if (index != 2 + 5)
+      TEST_ASSERT_EQUAL_HEX8(request.payload[index], forwarded.payload[index]);
+  }
+
+  TEST_ASSERT_EQUAL_INT(
+      static_cast<int>(CommandResult::OK),
+      static_cast<int>(adapter.transform_forwarded_request(forwarded, original_wire, modified)));
+  TEST_ASSERT_FALSE(modified);
+}
+
 void test_hon_status_response_confirms_group_control_transaction() {
   const auto payload = bytes_from_hex(
       "6D01"
@@ -390,6 +437,7 @@ void run_protocol_adapter_tests() {
   RUN_TEST(test_hon_network_frame_exposes_state_signal_and_reserved_bytes);
   RUN_TEST(test_hon_feature_commands_preserve_template_and_change_target_bits);
   RUN_TEST(test_hon_beeper_preference_changes_packets_and_survives_status_updates);
+  RUN_TEST(test_hon_beeper_off_rewrites_forwarded_group_control_request);
   RUN_TEST(test_hon_status_response_confirms_group_control_transaction);
   RUN_TEST(test_hon_builds_all_poll_queries);
   RUN_TEST(test_hon_matches_each_poll_response_to_its_request);

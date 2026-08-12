@@ -44,6 +44,10 @@ class ProtocolAdapter {
                                                   const ActiveTransactionView *active) const;
   virtual void observe_wifi_frame(const ParsedFrame &frame) = 0;
   virtual void observe_ac_frame(const ParsedFrame &frame) = 0;
+  virtual CommandResult transform_forwarded_request(const ParsedFrame &, WireBuffer &, bool &modified) const {
+    modified = false;
+    return CommandResult::OK;
+  }
   virtual CommandResult build_climate_transaction(const ClimateCommand &command, WireBuffer &out,
                                                    uint16_t &request_key) const = 0;
   virtual ClimateStateSnapshot climate_state() const = 0;

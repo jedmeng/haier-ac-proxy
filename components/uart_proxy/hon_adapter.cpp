@@ -414,6 +414,24 @@ void HonAdapter::apply_beeper_preference_(std::array<uint8_t, 10> &control, bool
   control[5] = static_cast<uint8_t>((control[5] & ~0x80U) | (enabled ? 0U : 0x80U));
 }
 
+CommandResult HonAdapter::transform_forwarded_request(const ParsedFrame &request, WireBuffer &out,
+                                                       bool &modified) const {
+  modified = false;
+  if (beeper_enabled_ || request.frame_type != 0x01 || !request.has_subcommand ||
+      request.subcommand != HON_SET_GROUP || request.payload_size < 12 ||
+      (request.payload[2 + 5] & 0x80U) != 0U)
+    return CommandResult::OK;
+
+  PayloadBuffer payload;
+  if (!payload.assign({request.payload, request.payload_size}))
+    return CommandResult::OUTPUT_TOO_SMALL;
+  payload.bytes[2 + 5] |= 0x80U;
+  if (codec_.encode(request.frame_type, payload.span(), request.uses_crc, out) != DecodeResult::VALID)
+    return CommandResult::OUTPUT_TOO_SMALL;
+  modified = true;
+  return CommandResult::OK;
+}
+
 CommandResult HonAdapter::build_climate_transaction(const ClimateCommand &command, WireBuffer &out,
                                                     uint16_t &request_key) const {
   if (beeper_enabled_ && command.has_power && !command.has_target_temperature && !command.has_mode &&
